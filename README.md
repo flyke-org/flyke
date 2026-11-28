@@ -5,7 +5,7 @@
   <img src="branding/logo/flyke-logo.svg" alt="Flyke" width="340">
 </picture>
 
-### Durable workflows in plain async Python, from one binary.
+### Durable workflows in plain Python.
 
 Retries, sagas, waits for humans and replay after crashes, without a DAG or YAML.
 
@@ -24,6 +24,19 @@ Retries, sagas, waits for humans and replay after crashes, without a DAG or YAML
 </div>
 
 ---
+
+## 🎬 See it in action
+
+<div align="center">
+  <img src="docs/demo/flyke-demo.gif" alt="Installing Flyke with one command, writing a hello-world workflow and running it locally" width="800">
+</div>
+
+One command installs Flyke, a workflow is one Python class, run it with
+`flyke run` nothing else to set up. Here is what happens in the demo:
+
+Your laptop uses the same protocol as production, so moving the workflow to remote workers
+is a matter of starting `flyke server` and pointing workers at it. The details are under
+[How it works](#-how-it-works).
 
 ## 🚀 Quick start
 
