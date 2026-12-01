@@ -526,7 +526,7 @@ func newTaskCmd() *cobra.Command {
 // --------------------------------------------------------------- workers ----
 
 func newWorkersCmd() *cobra.Command {
-	c := &cobra.Command{Use: "workers", Aliases: []string{"worker"}, Short: "Manage the namespace's workers (-A: every worker, admin)"}
+	c := &cobra.Command{Use: "workers", Aliases: []string{"worker"}, Short: "Run this host as a worker (join, start, leave), or manage the namespace's workers (-A: every worker, admin)"}
 	c.PersistentFlags().BoolVarP(&g.cluster, "all-namespaces", "A", false, "act on the workers of every namespace and on shared workers (admin)")
 	var selector string
 	ls := &cobra.Command{
@@ -595,6 +595,7 @@ func newWorkersCmd() *cobra.Command {
 		action("cordon", "Stop scheduling new work on a worker", "cordon"),
 		action("uncordon", "Allow scheduling on a worker again", "uncordon"),
 		action("drain", "Finish running work, then stop the worker", "drain"),
+		newWorkerJoinCmd(), newWorkerStartCmd(), newWorkerLeaveCmd(), newWorkerSystemdUnitCmd(),
 	)
 	return c
 }
@@ -727,7 +728,7 @@ func newPoolsCmd() *cobra.Command {
 			p := newPalette(os.Stdout)
 			fmt.Printf("join token for pool %s (expires %s):\n\n  %s\n\n", tok.Pool, tok.ExpiresAt.Local().Format(time.RFC3339), p.bold(tok.Token))
 			fmt.Println("register a host with:")
-			fmt.Printf("\n  flyke-worker join --url %s --token %s\n\n", c.BaseURL, tok.Token)
+			fmt.Printf("\n  flyke worker join --url %s --token %s\n\n", c.BaseURL, tok.Token)
 			fmt.Println("or with Docker:")
 			fmt.Printf("\n  docker run -d --restart=always -v flyke-worker:/var/lib/flyke-worker \\\n    ghcr.io/flyke-org/worker-python join --url %s --token %s\n", c.BaseURL, tok.Token)
 			return nil

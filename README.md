@@ -57,12 +57,16 @@ It installs the newest [release](https://github.com/flyke-org/flyke/releases) to
 `/usr/local/bin`. Set `FLYKE_INSTALL_DIR=~/.local/bin` to install elsewhere, or
 `FLYKE_VERSION=0.1.0-dev.0` to pin a version.
 
-**Python SDK and worker** (Python 3.11+), in your project's virtual environment:
+**Python SDK** (Python 3.11+), in your project's virtual environment:
 
 ```sh
 python3 -m venv .venv && source .venv/bin/activate
-pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
+pip install flyke==0.1.0.dev0
 ```
+
+The worker agent is built into the `flyke` binary (`flyke worker join`), so there is no
+separate worker package to install: a worker host needs the binary and a Python with `flyke`
+(plus whatever your workflows import).
 
 On Linux and macOS (amd64 / arm64) the `flyke` wheel also contains the CLI, so this puts
 `flyke` in `.venv/bin` too. The install script is then optional.
@@ -76,10 +80,7 @@ To build from source instead, see [docs/development.md](docs/development.md).
 ### Run the example
 
 ```python
-@workflow(
-  concurrency=Concurrency(key="{service}:{env}"),
-  timeout="45m"
-)
+@workflow(concurrency=Concurrency(key="{service}:{env}"), timeout="45m")
 class DeployService:
     service: str = "api"
     env: Literal["staging", "prod"] = "staging"
@@ -90,11 +91,7 @@ class DeployService:
     async def run(self) -> dict:
         image = await self.build()
         if self.env == "prod":
-            await self.wait_for(
-              "deploy.approved",
-              where={"service": self.service},
-              timeout="24h"
-            )
+            await self.wait_for("deploy.approved", where={"service": self.service}, timeout="24h")
         return {"image": image}
 ```
 
@@ -316,7 +313,7 @@ each run's URL.
 | ⚡ **Event triggers** | `on.event("git.pushed", where={"branch": "main"})` starts a run when your app or another workflow emits the event |
 | 🔐 **Secrets & variables** | `flyke secrets set API_KEY --sensitive`, then `secrets["API_KEY"]` in a task. Sensitive values are encrypted at rest and never returned by the API |
 | 🚦 **Concurrency** | `Concurrency(key="{service}:{env}", limit=1, on_conflict="queue")`: queue, skip or cancel overlapping runs |
-| 🌍 **Remote workers** | `flyke-worker join --url … --token …` on any machine. Your code is uploaded as a bundle |
+| 🌍 **Remote workers** | `flyke worker join --url … --token …` on any machine. Your code is uploaded as a bundle |
 | 🧩 **Pools & placement** | `@task(pool="gpu")` sends one task to a group of machines |
 | 🏢 **Namespaces** | each team gets its own tokens, workers, pools, code and secrets |
 
@@ -326,7 +323,7 @@ each run's URL.
 flyke server --data-dir /var/lib/flyke --admin-token "$TOKEN"        # control plane
 flyke pools create builders --profile heavy=cpu:4,memory:8Gi
 flyke pools token builders --ttl 1h                                   # prints the join command
-flyke-worker join --url https://flyke.example.com --token flyke_jt_…  # on each worker host
+flyke worker join --url https://flyke.example.com --token flyke_jt_…  # on each worker host
 flyke deploy examples/deploy.py:DeployService                          # upload code, enable triggers
 ```
 

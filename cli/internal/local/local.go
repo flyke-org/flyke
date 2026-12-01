@@ -1,5 +1,5 @@
 // Package local runs the "batteries included" development mode: an in-process
-// control plane plus a worker subprocess, connected by the regular protocol.
+// control plane plus a worker agent, connected by the regular protocol.
 package local
 
 import (
@@ -16,9 +16,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/flyke-org/flyke/cli/internal/pyenv"
+	"github.com/flyke-org/flyke/cli/internal/worker"
 	"github.com/flyke-org/flyke/flyke/server"
 )
 
@@ -61,51 +62,8 @@ func clearState(pid int) {
 	}
 }
 
-// FindPython locates an interpreter with the flyke SDK and worker installed.
-func FindPython(hints ...string) (string, error) {
-	var candidates []string
-	if p := os.Getenv("FLYKE_PYTHON"); p != "" {
-		candidates = append(candidates, p)
-	}
-	if venv := os.Getenv("VIRTUAL_ENV"); venv != "" {
-		candidates = append(candidates, filepath.Join(venv, "bin", "python"))
-	}
-	// Installed by `pip install flyke` (platform wheels): the interpreter of that
-	// environment sits next to this binary, even when the venv is not activated.
-	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		candidates = append(candidates, filepath.Join(dir, "python"), filepath.Join(dir, "python3"))
-	}
-	cwd, _ := os.Getwd()
-	for _, start := range append(hints, cwd) {
-		dir, _ := filepath.Abs(start)
-		for {
-			candidates = append(candidates, filepath.Join(dir, ".venv", "bin", "python"))
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-			dir = parent
-		}
-	}
-	candidates = append(candidates, "python3", "python")
-	seen := map[string]bool{}
-	for _, c := range candidates {
-		if seen[c] {
-			continue
-		}
-		seen[c] = true
-		path, err := exec.LookPath(c)
-		if err != nil {
-			continue
-		}
-		if exec.Command(path, "-c", "import flyke, flyke_worker").Run() == nil {
-			return path, nil
-		}
-	}
-	return "", errors.New("no Python interpreter with `flyke` and `flyke-worker` installed was found; " +
-		"run `pip install flyke-worker` in the environment that installed flyke (or `uv sync` in the repository), or set FLYKE_PYTHON")
-}
+// FindPython locates an interpreter with the flyke SDK installed (see pyenv.Find).
+func FindPython(hints ...string) (string, error) { return pyenv.Find(hints...) }
 
 // Manifest asks the SDK to describe a workflow without running it.
 type Manifest struct {
@@ -166,14 +124,18 @@ func lastLine(b []byte) []byte {
 // Cluster is an embedded control plane with one local worker.
 type Cluster struct {
 	Server *server.Server
-	worker *exec.Cmd
-	logf   *os.File
-	pid    int
+	agent  *worker.Agent
+	client *worker.Client
+	// agentDone is closed when the local worker has stopped.
+	agentDone chan struct{}
+	stateDir  string
+	logf      *os.File
+	pid       int
 }
 
 type Options struct {
 	Python string
-	// WithWorker starts a local worker subprocess.
+	// WithWorker runs a local worker (the agent built into this binary).
 	WithWorker bool
 	Slots      int
 	// Addr overrides DefaultAddr.
@@ -223,40 +185,64 @@ func Start(ctx context.Context, o Options) (*Cluster, error) {
 	if !o.WithWorker {
 		return c, nil
 	}
-	token, err := srv.CreateJoinToken(ctx, "local", 10*time.Minute)
-	if err != nil {
+	if err := c.startWorker(ctx, o); err != nil {
 		c.Stop()
 		return nil, err
 	}
-	stateDir, err := os.MkdirTemp("", "flyke-worker-*")
+	return c, nil
+}
+
+// startWorker registers a local worker over the real protocol, exactly like a
+// remote one, and runs the agent in this process. The workflow code runs in
+// its Python executor subprocess.
+func (c *Cluster) startWorker(ctx context.Context, o Options) error {
+	if o.Python == "" {
+		return errors.New("a local worker needs a Python interpreter with the flyke package")
+	}
+	rt, err := pyenv.Runtime(o.Python)
 	if err != nil {
-		c.Stop()
-		return nil, err
+		return err
+	}
+	token, err := c.Server.CreateJoinToken(ctx, "local", 10*time.Minute)
+	if err != nil {
+		return err
 	}
 	slots := o.Slots
 	if slots <= 0 {
 		slots = 16
 	}
-	cmd := exec.Command(o.Python, "-m", "flyke_worker", "--state-dir", stateDir, "join",
-		"--url", srv.URL(), "--token", token, "--name", fmt.Sprintf("local-%d", c.pid),
-		"--ephemeral", "--slots", fmt.Sprint(slots))
-	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1")
-	if o.WorkerOutput != nil {
-		cmd.Stdout, cmd.Stderr = o.WorkerOutput, o.WorkerOutput
-	} else {
-		f, err := os.CreateTemp("", "flyke-local-worker-*.log")
-		if err == nil {
+	st, err := worker.Register(ctx, worker.JoinOptions{
+		URL: c.Server.URL(), Token: token, Name: fmt.Sprintf("local-%d", c.pid),
+		Slots: slots, Runtime: rt, Version: "local",
+	})
+	if err != nil {
+		return fmt.Errorf("register the local worker: %w", err)
+	}
+	if c.stateDir, err = os.MkdirTemp("", "flyke-worker-*"); err != nil {
+		return err
+	}
+	out := o.WorkerOutput
+	if out == nil {
+		if f, err := os.CreateTemp("", "flyke-local-worker-*.log"); err == nil {
 			c.logf = f
-			cmd.Stdout, cmd.Stderr = f, f
+			out = f
+		} else {
+			out = io.Discard
 		}
 	}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := cmd.Start(); err != nil {
-		c.Stop()
-		return nil, fmt.Errorf("start local worker: %w", err)
-	}
-	c.worker = cmd
-	return c, nil
+	c.client = worker.NewClient(st.URL, st.Credential)
+	c.agent = worker.New(worker.Options{
+		Client: c.client, Name: st.WorkerName, Slots: slots,
+		StateDir: c.stateDir, Python: o.Python, Output: out,
+		HeartbeatInterval: time.Duration(st.HeartbeatInterval) * time.Second,
+		Logger:            slog.New(slog.NewTextHandler(out, nil)),
+	})
+	c.agentDone = make(chan struct{})
+	go func() {
+		defer close(c.agentDone)
+		c.agent.Run(context.Background())
+	}()
+	return nil
 }
 
 // WorkerLog returns the path of the local worker's log file, if any.
@@ -267,26 +253,35 @@ func (c *Cluster) WorkerLog() string {
 	return c.logf.Name()
 }
 
-// WorkerExited reports whether the worker process died.
+// WorkerExited reports whether the local worker stopped.
 func (c *Cluster) WorkerExited() bool {
-	if c.worker == nil || c.worker.Process == nil {
+	if c.agentDone == nil {
 		return false
 	}
-	return c.worker.ProcessState != nil || c.worker.Process.Signal(syscall.Signal(0)) != nil
+	select {
+	case <-c.agentDone:
+		return true
+	default:
+		return false
+	}
 }
 
 // Stop drains the worker and shuts the control plane down.
 func (c *Cluster) Stop() {
-	if c.worker != nil && c.worker.Process != nil {
-		_ = c.worker.Process.Signal(syscall.SIGTERM)
-		done := make(chan struct{})
-		go func() { _ = c.worker.Wait(); close(done) }()
+	if c.agent != nil {
+		c.agent.Drain()
 		select {
-		case <-done:
+		case <-c.agentDone:
 		case <-time.After(5 * time.Second):
-			_ = syscall.Kill(-c.worker.Process.Pid, syscall.SIGKILL)
-			<-done
+			c.agent.Stop() // cancels running work; kills the executor if it does not stop
+			<-c.agentDone
 		}
+		dctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = c.client.Deregister(dctx)
+		cancel()
+	}
+	if c.stateDir != "" {
+		_ = os.RemoveAll(c.stateDir)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

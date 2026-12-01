@@ -3,6 +3,9 @@
 ``python -m flyke discover <DIR>``: print the manifests of every workflow in a
 directory, plus per-file import errors (used by the UI playground).
 
+``python -m flyke exec --fd N``: run work items for the worker agent
+(``flyke worker join``); see ``flyke._internal.executor``.
+
 Used by the CLI (``flyke run`` / ``flyke deploy``) to register workflows
 without the control plane ever importing user code.
 """
@@ -27,7 +30,14 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--root", help="code root (default: the file's directory)")
     d = sub.add_parser("discover", help="print the manifests of all workflows under a directory")
     d.add_argument("root", help="code root")
+    x = sub.add_parser("exec", help="run work items for the flyke worker agent (internal)")
+    x.add_argument("--fd", type=int, required=True, help="file descriptor to report on")
     args = parser.parse_args(argv)
+
+    if args.command == "exec":
+        from ._internal.executor import main as exec_main
+
+        return exec_main(args.fd)
 
     if args.command == "discover":
         print(json.dumps(discover(args.root)))

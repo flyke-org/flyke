@@ -332,8 +332,13 @@ sends you work you can run.
 
 Implementations to read:
 
+- [`cli/internal/worker`](../cli/internal/worker): the worker agent built into the `flyke`
+  binary (Go, generated Connect client). It runs the code through the SDK's executor,
+  [`sdk/src/flyke/_internal/executor.py`](../sdk/src/flyke/_internal/executor.py), which
+  turns assignments into replays and task calls with
+  [`wire.py`](../sdk/src/flyke/_internal/wire.py).
 - [`workers/python/src/flyke_worker/protocol.py`](../workers/python/src/flyke_worker/protocol.py):
-  the full Python client on Connect JSON.
+  the legacy pure-Python worker's client on Connect JSON.
 - [`flyke/server/server_test.go`](../flyke/server/server_test.go): a Go test acting as a
   worker through the generated gRPC client.
 

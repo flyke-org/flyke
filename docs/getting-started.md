@@ -18,7 +18,7 @@ There are two parts:
 
 - **The control plane** (`flyke server`) stores your workflows and runs and
   decides what runs next. It serves the API and the dashboard.
-- **Workers** (`flyke-worker`) run your Python code. A worker connects *out* to
+- **Workers** (`flyke worker join`, built into the `flyke` binary) run your Python code. A worker connects *out* to
   the control plane and asks it for work, so it never needs an open inbound port.
 
 On your laptop you don't need to set up either one: `flyke run` starts both for
@@ -47,14 +47,14 @@ flyke --version
 
 ### Create your project and install the Python packages
 
-Create a folder with a virtual environment and install the SDK (`flyke`) and the worker
-(`flyke-worker`) into it:
+Create a folder with a virtual environment and install the SDK (`flyke`) into it. The
+worker is part of the `flyke` binary, so there is nothing else to install:
 
 ```bash
 mkdir ~/my-flows && cd ~/my-flows
 python3 -m venv .venv
 source .venv/bin/activate
-pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
+pip install flyke==0.1.0.dev0
 ```
 
 > Flyke only has development releases so far, so pin the version. Avoid `pip install --pre`:
@@ -66,8 +66,8 @@ pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
 > `flyke` finds your Python on its own. It checks `$FLYKE_PYTHON`, then the
 > active virtualenv, then the Python next to the `flyke` binary (when it was
 > installed with pip), then a `.venv` folder next to your workflow file or in any
-> folder above it. If you see *"no Python interpreter with `flyke` and
-> `flyke-worker` installed was found"*, activate the venv or set
+> folder above it. If you see *"no Python interpreter with the `flyke`
+> package installed was found"*, activate the venv or set
 > `FLYKE_PYTHON=/path/to/.venv/bin/python`.
 
 ---
@@ -219,7 +219,7 @@ join token for pool workers (expires 2026-11-09T12:38:34+01:00):
 
 register a host with:
 
-  flyke-worker join --url http://192.168.1.27:8742 --token flyke_jt_zo458y.q919fpfee7g31pzdezstz4mb
+  flyke worker join --url http://192.168.1.27:8742 --token flyke_jt_zo458y.q919fpfee7g31pzdezstz4mb
 ```
 
 The token is only used for registration, and it expires (`--ttl`). You can also
@@ -227,34 +227,38 @@ limit how many machines can use it with `--max-uses 1`.
 
 ### 4.3 Install and join the worker (Machine B)
 
-On Machine B, install Python 3.11+ and the worker, the same way as in step 1:
+On Machine B, install Python 3.11+ and the SDK, the same way as in step 1. The worker
+agent is part of the `flyke` binary, which the `flyke` wheel installs next to Python:
 
 ```bash
 python3 -m venv ~/flyke-worker-env
-~/flyke-worker-env/bin/pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
+~/flyke-worker-env/bin/pip install flyke==0.1.0.dev0
 ```
 
 Then run the `join` command that step 4.2 printed:
 
 ```bash
-~/flyke-worker-env/bin/flyke-worker join \
+~/flyke-worker-env/bin/flyke worker join \
   --url http://<machine-a-address>:8742 \
   --token flyke_jt_… \
   --labels region=lab
 ```
 
 ```
-INFO flyke.worker: registered as machine-b-eyl7p with labels {'flyke.io/pool': 'workers', 'region': 'lab'}
-INFO flyke.worker: worker machine-b-eyl7p ready (10 slots)
+level=INFO msg="registered as machine-b-eyl7p" labels="map[flyke.io/pool:workers region:lab]"
+level=INFO msg="worker machine-b-eyl7p ready (10 slots)" python=/home/me/flyke-worker-env/bin/python
 ```
+
+The agent runs your code with the Python it finds the same way `flyke run` does (here, the
+one next to the binary); pass `--python` to choose another.
 
 When the worker registers, it gets its own credential and saves it to
 `~/.flyke-worker/credentials.json` (readable only by you). After that it no
 longer needs the join token:
 
 ```bash
-flyke-worker start     # restart later with the saved credential
-flyke-worker leave     # deregister this machine
+flyke worker start     # restart later with the saved credential
+flyke worker leave     # deregister this machine
 ```
 
 Useful options: `--slots N` sets how many tasks run at once (default: number of
@@ -262,7 +266,7 @@ CPUs), and `--labels k=v,...` adds labels you can use to target machines.
 Stopping the worker with Ctrl-C or SIGTERM lets running work finish first.
 
 To keep the worker running after you log out and start it again after a reboot,
-run it as a systemd service: `flyke-worker systemd-unit` prints a ready-to-use
+run it as a systemd service: `flyke worker systemd-unit` prints a ready-to-use
 unit. See [worker.md](worker.md#running-as-a-systemd-service).
 
 ### 4.4 Check that it joined (Machine A)
@@ -342,7 +346,7 @@ class Hello:
 
 | Symptom | Fix |
 |---|---|
-| `no Python interpreter with flyke and flyke-worker installed was found` | Activate your project's venv, or set `FLYKE_PYTHON` to its `python`. |
+| `no Python interpreter with the flyke package installed was found` | Activate your project's venv, or set `FLYKE_PYTHON` to its `python`. |
 | `no control plane found` | Set `FLYKE_SERVER`, or start one with `flyke server --dev`. |
 | `401` / `unauthorized` from the CLI | Set `FLYKE_TOKEN` to the server's admin token. |
 | Worker `registration failed` | The join token expired or was used up. Create a new one with `flyke pools token <pool>`. |
