@@ -1,6 +1,11 @@
 // Package workerapi exposes the worker protocol (flyke.worker.v1) over
 // Connect, which serves gRPC, gRPC-Web and HTTP/1.1+JSON from one handler.
 // It only translates between protobuf messages and use cases.
+//
+// This is the only way workers reach the control plane. It must stay
+// implementation-neutral: the built-in agent (`flyke worker`) and third-party
+// workers in any language get the same behaviour, so nothing here may depend
+// on the agent version, the runtime language or anything outside the protocol.
 package workerapi
 
 import (

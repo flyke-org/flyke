@@ -9,7 +9,7 @@ There are two ways to work on Flyke. Pick one:
 | Reload on change | rebuild (`make build`) or `go run`; UI via `make ui-dev` | automatic for the server, worker and UI |
 | Best for | fast edit-test cycles, debugging with a debugger | trying the real multi-process shape, working on the UI |
 
-Both run the same pieces, the control plane, one Python worker and the dashboard, and they
+Both run the same pieces, the control plane, one worker and the dashboard, and they
 speak the same protocol as production.
 
 ---
@@ -19,8 +19,8 @@ speak the same protocol as production.
 | Tool | Version | Used for |
 |---|---|---|
 | Go | 1.26+ | control plane and CLI |
-| Python | 3.11+ | SDK, worker, your workflows |
-| [uv](https://docs.astral.sh/uv/) | recent | Python workspace (`sdk/` + `workers/python/`) |
+| Python | 3.11+ | SDK, your workflows |
+| [uv](https://docs.astral.sh/uv/) | recent | Python workspace (`sdk/`) |
 | Node.js + npm | LTS | dashboard |
 | [buf](https://buf.build/docs/installation) + `protoc-gen-go` + `protoc-gen-connect-go` | recent | only if you change `api/proto` |
 | Docker | recent | Option B |
@@ -33,12 +33,12 @@ speak the same protocol as production.
 
 ```bash
 git clone https://github.com/flyke-org/flyke.git && cd flyke
-make dev      # uv sync --python 3.12: ./.venv with `flyke` and `flyke-worker` (editable) + pre-commit hooks
+make dev      # uv sync --python 3.12: ./.venv with `flyke` (editable) + pre-commit hooks
 make build    # npm ci + vite build, then go build → ./bin/flyke (with the dashboard) and ./bin/flyke-server
 ```
 
-Because the Python packages are installed in editable mode, changes under `sdk/` and
-`workers/python/` apply the next time a worker starts. Go changes need `make build` again.
+Because the SDK is installed in editable mode, changes under `sdk/` apply the next time a
+worker starts its Python executor. Go changes need `make build` again.
 
 ### 2. Run a workflow, the shortest loop
 
@@ -91,9 +91,13 @@ Start a worker against any control plane:
 
 ```bash
 ./bin/flyke --server http://127.0.0.1:8742 pools token local --ttl 10m   # prints a join token and the join command
-.venv/bin/flyke-worker --state-dir /tmp/fw join \
+./bin/flyke worker join --state-dir /tmp/fw --python .venv/bin/python \
   --url http://127.0.0.1:8742 --token flyke_jt_… --ephemeral --slots 1
 ```
+
+The agent is Go (`cli/internal/worker`); it runs the code in `python -m flyke exec`
+(`sdk/src/flyke/_internal/executor.py`), so changes to the SDK apply on the next executor
+start, and changes to the agent need `make build`. `--debug` logs every executor start.
 
 `--ephemeral` deregisters the worker when it exits, so restarting it leaves no stale worker
 behind. `--slots 1` makes scheduling easy to follow. A separate `--state-dir` keeps this
@@ -120,7 +124,7 @@ docker compose up --build
 |---|---|---|---|
 | `server` | http://localhost:8742 | control plane (`flyke-server -dev`), data in the `server-data` volume | `flyke/` or `api/` changes (rebuilt by [air](https://github.com/air-verse/air)) |
 | `ui` | http://localhost:5173 | dashboard served by Vite | `ui/` changes (hot module reload) |
-| `worker` | — | one Python worker, pool `local`, 4 slots | `sdk/` or `workers/python/` changes (restarted by `watchfiles`) |
+| `worker` | — | one worker (`flyke worker join`, built from `cli/`), pool `local`, 4 slots | `sdk/`, `cli/`, `api/` or `flyke/` changes (rebuilt and restarted by `watchfiles`) |
 
 The source tree is bind-mounted into the containers, so you don't rebuild images after code
 changes. Rebuild only when dependencies change (`docker compose up -d --build worker`).
@@ -169,14 +173,16 @@ docker compose down -v                   # stop and wipe the server's data and c
 | `FLYKE_SERVER` | CLI | control plane URL; when unset, the CLI uses a running local server or starts one |
 | `FLYKE_TOKEN` | CLI | API token (admin token or a namespace access token) |
 | `FLYKE_NAMESPACE` | CLI | namespace, default `default` |
-| `FLYKE_PYTHON` | CLI | Python interpreter with `flyke` and `flyke-worker` installed |
+| `FLYKE_PYTHON` | CLI, `flyke worker` | Python interpreter with the `flyke` package, used to read manifests and to run workflow code |
 | `FLYKE_KEEP_LOGS=1` | CLI | keep the local worker's log file after `flyke run` |
 | `FLYKE_ADDR` | `flyke-server` | listen address, default `:8742` |
 | `FLYKE_DATA_DIR` | `flyke-server` | database and bundle directory, default `./flyke-data` |
 | `FLYKE_ADMIN_TOKEN` | server | require this bearer token on the REST API |
 | `FLYKE_SECRET_KEY` | server | key that encrypts secrets at rest; default: `secret.key` in the data dir |
-| `FLYKE_JOIN_TOKEN` | `flyke-worker` | join token, instead of `--token` |
-| `FLYKE_WORKER_HOME` | `flyke-worker` | state directory (credential, bundle cache), default `~/.flyke-worker` |
+| `FLYKE_URL` | `flyke worker join` | control plane URL, instead of `--url` |
+| `FLYKE_JOIN_TOKEN` | `flyke worker join` | join token, instead of `--token` |
+| `FLYKE_WORKER_HOME` | `flyke worker` | state directory (credential, bundle cache), default `~/.flyke-worker` |
+| `FLYKE_WORKER_SLOTS` | `flyke worker` | default for `--slots` (CPU count otherwise) |
 
 ---
 
@@ -201,8 +207,8 @@ make wheels   # → dist/python
 This builds the `flyke` CLI for linux/darwin × amd64/arm64 (static, `CGO_ENABLED=0`) and,
 for each one, a platform wheel of the SDK that ships the binary
 (`flyke-<v>-py3-none-<platform>.whl`), so `pip install flyke` installs the CLI as well. It
-also builds a pure `py3-none-any` SDK wheel for other platforms, the sdists, and the
-`flyke-worker` wheel. Upload everything in `dist/python` to PyPI. The binary is added by
+also builds a pure `py3-none-any` SDK wheel for other platforms and the sdist. There is no separate worker package: the worker agent is part of the
+`flyke` binary (`flyke worker`). Upload everything in `dist/python` to PyPI. The binary is added by
 `sdk/hatch_build.py` only when `FLYKE_CLI_BINARY` and `FLYKE_WHEEL_PLATFORM` are set, so
 `uv sync` and `pip install ./sdk` still build the pure SDK. `FLYKE_VERSION` overrides the
 version printed by `flyke --version` (by default it comes from `sdk/pyproject.toml`).
@@ -211,7 +217,7 @@ version printed by `flyke --version` (by default it comes from `sdk/pyproject.to
 
 | Symptom | Fix |
 |---|---|
-| *no Python interpreter with `flyke` and `flyke-worker` installed was found* | run `make dev`, activate `.venv`, or set `FLYKE_PYTHON=$PWD/.venv/bin/python` |
+| *no Python interpreter with the `flyke` package installed was found* | run `make dev`, activate `.venv`, or set `FLYKE_PYTHON=$PWD/.venv/bin/python` |
 | *dashboard not built into this binary* | run `make build` (it builds the UI first), not a bare `go build` |
 | Runs stay `Pending` | no worker is connected to the run's pool: `flyke workers ls` |
 | Docker worker can't find the workflow file | add `--bundle` to `flyke run` |

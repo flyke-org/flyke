@@ -1,7 +1,12 @@
 // Flyke worker protocol, v1.
 //
-// Every worker (Python today, Go/Rust later) that implements this service
-// contract can execute Flyke workloads. Design rules:
+// This service is the only contract between the control plane and workers.
+// Any process that implements it is a worker, in any language and on any
+// platform; the agent built into the flyke binary (`flyke worker join`) is one
+// implementation and uses nothing but these RPCs. The control plane matches
+// work to workers by runtime language (RegisterRequest.runtimes against the
+// workflow manifest's runtime) and labels, never by implementation.
+// See docs/protocol.md, "Writing your own worker". Design rules:
 //
 //   * Worker-initiated, outbound only. The control plane never dials a worker.
 //   * Unary RPCs only (long-poll for work). This keeps the protocol usable over

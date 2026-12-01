@@ -1,10 +1,10 @@
-# uv workspace for the Python parts of the monorepo (SDK + Python worker).
-# `uv sync` creates ./.venv with both packages installed in editable mode.
+# uv workspace for the Python part of the monorepo (the SDK).
+# `uv sync` creates ./.venv with the SDK installed in editable mode.
 [project]
 name = "flyke-workspace"
 version = "0"
 requires-python = ">=3.11"
-dependencies = ["flyke", "flyke-worker"]
+dependencies = ["flyke"]
 
 [dependency-groups]
 dev = [
@@ -18,20 +18,19 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["sdk", "workers/python"]
+members = ["sdk"]
 
 [tool.uv.sources]
 flyke = { workspace = true }
-flyke-worker = { workspace = true }
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["sdk/tests", "workers/python/tests"]
+testpaths = ["sdk/tests"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["sdk/src", "workers/python/src", "examples"]
+src = ["sdk/src", "examples"]
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes, import sorting, pyupgrade, bugbear
@@ -40,4 +39,4 @@ select = ["E", "W", "F", "I", "UP", "B"]
 ignore = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["flyke", "flyke_worker"]
+known-first-party = ["flyke"]

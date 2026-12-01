@@ -44,8 +44,7 @@ echo "$targets" | while read -r goos goarch platform; do
     uv build --quiet --wheel --out-dir "$out" sdk
 done
 
-echo "==> pure-Python wheels and sdists"
+echo "==> pure-Python wheel and sdist"
 uv build --quiet --out-dir "$out" sdk
-uv build --quiet --out-dir "$out" workers/python
 
 ls -l "$out"
