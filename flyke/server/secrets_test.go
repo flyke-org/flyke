@@ -193,20 +193,31 @@ func TestSensitiveSecretsAreEncryptedAtRest(t *testing.T) {
 	}
 	srv := open()
 	h := &harness{t: t, srv: srv}
-	h.rest(http.MethodPost, nsSecrets, v1.SecretSpec{Key: "pw", Value: ptr("plaintext-canary"), Sensitive: ptr(true)}, nil)
-	h.rest(http.MethodPost, nsSecrets, v1.SecretSpec{Key: "user", Value: ptr("visible-user")}, nil)
-	_ = srv.Shutdown(context.Background())
+	if code := h.rest(http.MethodPost, nsSecrets, v1.SecretSpec{Key: "pw", Value: ptr("plaintext-canary"), Sensitive: ptr(true)}, nil); code >= 300 {
+		t.Fatalf("create pw: status %d", code)
+	}
+	if code := h.rest(http.MethodPost, nsSecrets, v1.SecretSpec{Key: "user", Value: ptr("visible-user")}, nil); code >= 300 {
+		t.Fatalf("create user: status %d", code)
+	}
+	if err := srv.Shutdown(context.Background()); err != nil {
+		t.Fatalf("shutdown: %v", err)
+	}
 
 	if info, err := os.Stat(filepath.Join(dir, "secret.key")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("key file: %v %v", err, info)
 	}
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "flyke.db"))
+	// busy_timeout: under load SQLite may still be finishing the WAL of the closed server.
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "flyke.db")+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var pw, user string
-	db.QueryRow(`SELECT value FROM secrets WHERE key='pw'`).Scan(&pw)
-	db.QueryRow(`SELECT value FROM secrets WHERE key='user'`).Scan(&user)
+	if err := db.QueryRow(`SELECT value FROM secrets WHERE key='pw'`).Scan(&pw); err != nil {
+		t.Fatalf("read pw: %v", err)
+	}
+	if err := db.QueryRow(`SELECT value FROM secrets WHERE key='user'`).Scan(&user); err != nil {
+		t.Fatalf("read user: %v", err)
+	}
 	db.Close()
 	if !strings.HasPrefix(pw, "v1:") || strings.Contains(pw, "plaintext-canary") {
 		t.Fatalf("sensitive value stored as %q", pw)
