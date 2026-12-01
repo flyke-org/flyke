@@ -40,12 +40,13 @@ else:
     sys.exit("could not get a join token")
 
 os.execvp(
-    "flyke-worker",
+    "/tmp/flyke",
     [
-        "flyke-worker",
+        "/tmp/flyke",
+        "worker",
+        "join",
         "--state-dir",
         "/tmp/flyke-worker",
-        "join",
         "--url",
         url,
         "--token",

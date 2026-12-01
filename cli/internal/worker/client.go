@@ -2,6 +2,14 @@
 // (`flyke worker join`): it registers with a control plane, heartbeats,
 // long-polls for work, fetches code bundles, ships logs, reads secrets, and
 // runs each item of work in a Python executor process (`python -m flyke exec`).
+//
+// It is the reference implementation of the public worker protocol
+// (flyke.worker.v1, api/proto/flyke/worker/v1/worker.proto), not a privileged
+// part of the control plane: it talks to the control plane only through the
+// generated client below, exactly as a third-party worker would. Do not give it
+// shortcuts (shared packages, private endpoints) that other workers could not
+// use. Workers for other languages or platforms implement the same protocol;
+// see docs/protocol.md, "Writing your own worker".
 package worker
 
 import (

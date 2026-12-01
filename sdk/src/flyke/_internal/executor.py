@@ -18,6 +18,11 @@ executor → agent (the file descriptor given with ``--fd``)
     {"op": "done", "id": <lease>, "failure": {...}}     a step or task failure (protojson)
     {"op": "done", "id": <lease>, "cancelled": true}    the agent cancelled the item
 
+This pipe is a private detail of the built-in agent, not a Flyke contract:
+the control plane never sees it, and other workers (see docs/protocol.md,
+"Writing your own worker") speak flyke.worker.v1 directly and may run code
+however they like.
+
 Each item runs in its own thread with its own event loop, so blocking user
 code does not hold up other items. The agent does the I/O (bundles, secrets,
 log shipping, redaction); this process only runs code. It exits when stdin
@@ -92,7 +97,12 @@ class Executor:
             msg = json.loads(raw)
             op = msg.get("op")
             if op == "run":
-                item = _Item(msg["id"], msg.get("assignment") or {}, msg.get("root", ""), msg.get("worker", ""))
+                item = _Item(
+                    msg["id"],
+                    msg.get("assignment") or {},
+                    msg.get("root", ""),
+                    msg.get("worker", ""),
+                )
                 self._items[item.id] = item
                 threading.Thread(
                     target=self._run, args=(item,), name=f"flyke-exec-{item.id}", daemon=True

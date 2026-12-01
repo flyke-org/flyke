@@ -345,12 +345,13 @@ flyke task resolve <run> <ref> --outcome=…
 | `flyke/` | `api` |
 | `cli/` | `api`, `flyke/server` |
 | `sdk/` | stdlib only |
-| `workers/python/` | `sdk`, `httpx` |
 | `ui/` | REST API only |
 
 The server and the workers share nothing but `api/`. Any process that speaks
-`flyke.worker.v1` is a worker: unary Connect RPCs over HTTP/1.1+JSON, or gRPC.
-See **[docs/protocol.md](docs/protocol.md)**.
+`flyke.worker.v1` is a worker: unary Connect RPCs over HTTP/1.1+JSON, or gRPC. The agent
+built into `flyke` (`cli/internal/worker`) is one implementation of it, with no special
+access to the control plane; you can write workers for other languages or platforms
+without touching the server. See **[docs/protocol.md](docs/protocol.md#writing-your-own-worker)**.
 
 ## 📚 Documentation
 
@@ -359,7 +360,7 @@ See **[docs/protocol.md](docs/protocol.md)**.
 | [Getting started](docs/getting-started.md) | install Flyke, write a workflow, add a remote worker (15 min) |
 | [The CLI](docs/cli.md) | learn every command, how local mode works, what `flyke run` does |
 | [The worker](docs/worker.md) | understand how your code is run, cancelled and drained, and why |
-| [The protocol](docs/protocol.md) | see how workers and the control plane talk, or write a worker in another language |
+| [The protocol](docs/protocol.md) | see how workers and the control plane talk, or write your own worker (another language, another platform) |
 | [Developing Flyke](docs/development.md) | hack on Flyke, with Docker Compose or without |
 
 ## 🛠 Development
@@ -384,7 +385,7 @@ docker compose up --build
 
 The source tree is bind-mounted into the containers, so edits apply without rebuilding
 images: `flyke/` and `api/` changes rebuild and restart the server (air), `ui/` changes
-hot-reload in the browser, and `sdk/` or `workers/python/` changes restart the worker. Run
+hot-reload in the browser, and `sdk/` or `cli/` changes rebuild and restart the worker. Run
 workflows from the host with `--bundle`, so the code is uploaded instead of passed as a host
 path the worker can't see:
 
@@ -408,7 +409,7 @@ Report security issues privately, not in a public issue.
 | Part | License |
 |---|---|
 | Control plane, CLI, dashboard and everything else | [Elastic License 2.0](LICENSE) |
-| Python SDK (`sdk/`), Python worker (`workers/python/`), protocol (`api/`) | [Apache 2.0](sdk/LICENSE) |
+| Python SDK (`sdk/`), protocol (`api/`) | [Apache 2.0](sdk/LICENSE) |
 
 You can use, modify and self-host Flyke for free, including in commercial products. You
 can't offer it to others as a hosted or managed service. The SDK, the worker and the

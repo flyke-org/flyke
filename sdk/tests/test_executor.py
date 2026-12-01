@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-WORKFLOW = '''
+WORKFLOW = """
 import asyncio
 
 from flyke import secrets, task, workflow
@@ -30,7 +30,7 @@ class Exec:
 
     async def run(self) -> str:
         return await self.greet("hello")
-'''
+"""
 
 
 def payload(v):
@@ -60,7 +60,9 @@ class Proc:
 
     def run(self, lease, **assignment):
         base = {"leaseId": lease, "runId": "r1", "source": {"entrypoint": "wf.py:Exec"}}
-        self.send(op="run", id=lease, root=self.root, worker="w1", assignment={**base, **assignment})
+        self.send(
+            op="run", id=lease, root=self.root, worker="w1", assignment={**base, **assignment}
+        )
 
     def close(self):
         self.p.stdin.close()

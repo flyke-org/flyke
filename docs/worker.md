@@ -9,6 +9,13 @@ code in a Python executor process (`python -m flyke exec`) that comes with the `
 SDK, so a worker host needs only the binary and a Python environment with `flyke` and the
 packages your workflows import. There is no separate worker package to install.
 
+> [!NOTE]
+> This is the worker Flyke ships, not the only possible one. A worker is any process that
+> speaks the [worker protocol](protocol.md) (`flyke.worker.v1`), and this agent uses nothing
+> else. To run another language, or to run tasks on another platform (containers, a batch
+> scheduler, serverless), write a worker that implements the protocol: see
+> [Writing your own worker](protocol.md#writing-your-own-worker).
+
 - [Running a worker](#running-a-worker)
 - [Running as a systemd service](#running-as-a-systemd-service)
 - [Inside the worker](#inside-the-worker)
@@ -50,19 +57,18 @@ flyke worker join --url https://flyke.example.com --token flyke_jt_… --labels 
 | `--no-start` | off | register only |
 | `--debug` | off | debug logging |
 
-`--url` and `--token` can also come from `$FLYKE_URL` and `$FLYKE_JOIN_TOKEN`. A host
-registered with the former Python `flyke-worker` package keeps its credential: the state
-directory has the same format, so `flyke worker start` picks it up.
+`--url` and `--token` can also come from `$FLYKE_URL` and `$FLYKE_JOIN_TOKEN`.
 
 With Docker:
 
 ```bash
-docker build -f workers/python/Dockerfile -t flyke-worker .
+docker build -f docker/worker-image.Dockerfile -t flyke-worker .
 docker run -d --restart=always -v flyke-worker:/var/lib/flyke-worker \
   flyke-worker join --url https://flyke.example.com --token flyke_jt_…
 ```
 
-The image runs as a non-root user and keeps its state in the `/var/lib/flyke-worker` volume,
+The image contains the `flyke` binary and Python with the SDK (add your workflows'
+dependencies with `FROM` it). It runs `flyke worker` as a non-root user and keeps its state in the `/var/lib/flyke-worker` volume,
 so a restarted container reuses its credential.
 
 > [!TIP]

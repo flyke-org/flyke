@@ -14,6 +14,8 @@ import (
 )
 
 // execMsg is one line of the executor protocol (see flyke/_internal/executor.py).
+// That protocol is private to this agent and the Python SDK; the control plane
+// never sees it. Only flyke.worker.v1 is a contract between components.
 type execMsg struct {
 	Op string `json:"op"`
 	ID string `json:"id,omitempty"`

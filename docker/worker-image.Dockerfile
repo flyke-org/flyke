@@ -1,4 +1,5 @@
-# Build from the repository root:  docker build -f workers/python/Dockerfile .
+# Worker image (ghcr.io/flyke-org/worker-python). Build from the repository root:
+#   docker build -f docker/worker-image.Dockerfile -t flyke-worker .
 # The worker agent is the static flyke binary (`flyke worker`); Python only runs
 # the workflow code, with the flyke SDK.
 FROM golang:1.26-alpine AS build

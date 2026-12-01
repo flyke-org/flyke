@@ -1,4 +1,4 @@
-# Development stack: control plane + dashboard + Python worker, with live reload.
+# Development stack: control plane + dashboard + worker, with live reload.
 #
 #   docker compose up --build
 #
@@ -11,7 +11,7 @@
 # The source tree is bind-mounted into every container:
 #   - flyke/, api/            -> server is rebuilt and restarted by air
 #   - ui/                     -> Vite hot module reload
-#   - sdk/, workers/python/   -> worker is restarted by watchfiles
+#   - sdk/, cli/ (and api/, flyke/) -> worker is rebuilt and restarted by watchfiles
 #
 # Run workflows from the host against this stack with:
 #   FLYKE_SERVER=http://127.0.0.1:8742 flyke run examples/hello.py:Hello -f
@@ -70,9 +70,9 @@ services:
       FLYKE_WORKER_SLOTS: "4"
       FLYKE_ADMIN_TOKEN: ${FLYKE_ADMIN_TOKEN:-}
     volumes:
-      - ./sdk:/src/sdk
-      - ./workers/python:/src/workers/python
-      - ./docker:/src/docker:ro
+      - .:/src
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
     depends_on:
       server:
         condition: service_healthy

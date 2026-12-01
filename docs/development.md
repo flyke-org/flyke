@@ -9,7 +9,7 @@ There are two ways to work on Flyke. Pick one:
 | Reload on change | rebuild (`make build`) or `go run`; UI via `make ui-dev` | automatic for the server, worker and UI |
 | Best for | fast edit-test cycles, debugging with a debugger | trying the real multi-process shape, working on the UI |
 
-Both run the same pieces, the control plane, one Python worker and the dashboard, and they
+Both run the same pieces, the control plane, one worker and the dashboard, and they
 speak the same protocol as production.
 
 ---
@@ -19,8 +19,8 @@ speak the same protocol as production.
 | Tool | Version | Used for |
 |---|---|---|
 | Go | 1.26+ | control plane and CLI |
-| Python | 3.11+ | SDK, worker, your workflows |
-| [uv](https://docs.astral.sh/uv/) | recent | Python workspace (`sdk/` + `workers/python/`) |
+| Python | 3.11+ | SDK, your workflows |
+| [uv](https://docs.astral.sh/uv/) | recent | Python workspace (`sdk/`) |
 | Node.js + npm | LTS | dashboard |
 | [buf](https://buf.build/docs/installation) + `protoc-gen-go` + `protoc-gen-connect-go` | recent | only if you change `api/proto` |
 | Docker | recent | Option B |
@@ -33,12 +33,12 @@ speak the same protocol as production.
 
 ```bash
 git clone https://github.com/flyke-org/flyke.git && cd flyke
-make dev      # uv sync --python 3.12: ./.venv with `flyke` and `flyke-worker` (editable) + pre-commit hooks
+make dev      # uv sync --python 3.12: ./.venv with `flyke` (editable) + pre-commit hooks
 make build    # npm ci + vite build, then go build → ./bin/flyke (with the dashboard) and ./bin/flyke-server
 ```
 
-Because the Python packages are installed in editable mode, changes under `sdk/` and
-`workers/python/` apply the next time a worker starts. Go changes need `make build` again.
+Because the SDK is installed in editable mode, changes under `sdk/` apply the next time a
+worker starts its Python executor. Go changes need `make build` again.
 
 ### 2. Run a workflow, the shortest loop
 
@@ -124,7 +124,7 @@ docker compose up --build
 |---|---|---|---|
 | `server` | http://localhost:8742 | control plane (`flyke-server -dev`), data in the `server-data` volume | `flyke/` or `api/` changes (rebuilt by [air](https://github.com/air-verse/air)) |
 | `ui` | http://localhost:5173 | dashboard served by Vite | `ui/` changes (hot module reload) |
-| `worker` | — | one Python worker, pool `local`, 4 slots | `sdk/` or `workers/python/` changes (restarted by `watchfiles`) |
+| `worker` | — | one worker (`flyke worker join`, built from `cli/`), pool `local`, 4 slots | `sdk/`, `cli/`, `api/` or `flyke/` changes (rebuilt and restarted by `watchfiles`) |
 
 The source tree is bind-mounted into the containers, so you don't rebuild images after code
 changes. Rebuild only when dependencies change (`docker compose up -d --build worker`).
@@ -207,8 +207,8 @@ make wheels   # → dist/python
 This builds the `flyke` CLI for linux/darwin × amd64/arm64 (static, `CGO_ENABLED=0`) and,
 for each one, a platform wheel of the SDK that ships the binary
 (`flyke-<v>-py3-none-<platform>.whl`), so `pip install flyke` installs the CLI as well. It
-also builds a pure `py3-none-any` SDK wheel for other platforms, the sdists, and the
-legacy `flyke-worker` wheel (the worker agent is now part of the `flyke` binary). Upload everything in `dist/python` to PyPI. The binary is added by
+also builds a pure `py3-none-any` SDK wheel for other platforms and the sdist. There is no separate worker package: the worker agent is part of the
+`flyke` binary (`flyke worker`). Upload everything in `dist/python` to PyPI. The binary is added by
 `sdk/hatch_build.py` only when `FLYKE_CLI_BINARY` and `FLYKE_WHEEL_PLATFORM` are set, so
 `uv sync` and `pip install ./sdk` still build the pure SDK. `FLYKE_VERSION` overrides the
 version printed by `flyke --version` (by default it comes from `sdk/pyproject.toml`).

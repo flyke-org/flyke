@@ -5,7 +5,7 @@
 1. **A client** for the control plane's REST API: start runs, stream logs, manage workers,
    pools, schedules, secrets and namespaces.
 2. **A complete local environment**: it embeds the control plane and the dashboard, and
-   starts a Python worker, so `flyke run` works with nothing installed or configured.
+   starts a worker (the agent built into the binary), so `flyke run` works with nothing installed or configured.
 
 This page explains how the CLI is organised, how it finds a control plane, and what
 happens when you type `flyke run`.

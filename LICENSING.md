@@ -10,7 +10,6 @@ definition) are under the [Apache License 2.0](sdk/LICENSE).
 | Path | License | File |
 |---|---|---|
 | `sdk/` (Python package `flyke`) | Apache-2.0 | [`sdk/LICENSE`](sdk/LICENSE) |
-| `workers/python/` (Python package `flyke-worker`) | Apache-2.0 | [`workers/python/LICENSE`](workers/python/LICENSE) |
 | `api/` (worker protocol and REST types) | Apache-2.0 | [`api/LICENSE`](api/LICENSE) |
 | Everything else: `flyke/`, `cli/`, `ui/`, `docker/`, `docs/`, `examples/` | Elastic License 2.0 | [`LICENSE`](LICENSE) |
 

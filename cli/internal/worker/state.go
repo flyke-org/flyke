@@ -9,8 +9,6 @@ import (
 )
 
 // State is the saved registration, <state-dir>/credentials.json (mode 0600).
-// The format is the one the Python flyke-worker used, so a host registered
-// with it can switch to `flyke worker start` without joining again.
 type State struct {
 	URL               string            `json:"url"`
 	WorkerName        string            `json:"worker_name"`
