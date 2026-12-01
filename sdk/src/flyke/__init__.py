@@ -37,7 +37,7 @@ from ._internal.options import (
 from ._internal.replay import Event
 from ._internal.secrets import SecretNotFound, secrets
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 __all__ = [
     "AT_LEAST_ONCE",

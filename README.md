@@ -55,13 +55,13 @@ curl -fsSL https://raw.githubusercontent.com/flyke-org/flyke/main/install.sh | s
 
 It installs the newest [release](https://github.com/flyke-org/flyke/releases) to
 `/usr/local/bin`. Set `FLYKE_INSTALL_DIR=~/.local/bin` to install elsewhere, or
-`FLYKE_VERSION=0.1.0-dev.0` to pin a version.
+`FLYKE_VERSION=0.1.0` to pin a version.
 
 **Python SDK** (Python 3.11+), in your project's virtual environment:
 
 ```sh
 python3 -m venv .venv && source .venv/bin/activate
-pip install flyke==0.1.0.dev0
+pip install flyke
 ```
 
 The worker agent is built into the `flyke` binary (`flyke worker join`), so there is no

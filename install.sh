@@ -4,7 +4,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/flyke-org/flyke/main/install.sh | sh
 #
 # Options (environment variables):
-#   FLYKE_VERSION=0.1.0-dev.0   install this version instead of the newest release
+#   FLYKE_VERSION=0.1.0   install this version instead of the newest release
 #   FLYKE_INSTALL_DIR=~/bin     install here instead of /usr/local/bin
 set -eu
 

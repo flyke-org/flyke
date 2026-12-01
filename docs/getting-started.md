@@ -54,11 +54,8 @@ worker is part of the `flyke` binary, so there is nothing else to install:
 mkdir ~/my-flows && cd ~/my-flows
 python3 -m venv .venv
 source .venv/bin/activate
-pip install flyke==0.1.0.dev0
+pip install flyke
 ```
-
-> Flyke only has development releases so far, so pin the version. Avoid `pip install --pre`:
-> it also pulls prereleases of dependencies such as `httpx`.
 
 > On Linux and macOS, `pip install flyke` also installs the `flyke` CLI into
 > `.venv/bin`, so you can skip the install script above if you like.
@@ -232,7 +229,7 @@ agent is part of the `flyke` binary, which the `flyke` wheel installs next to Py
 
 ```bash
 python3 -m venv ~/flyke-worker-env
-~/flyke-worker-env/bin/pip install flyke==0.1.0.dev0
+~/flyke-worker-env/bin/pip install flyke
 ```
 
 Then run the `join` command that step 4.2 printed:

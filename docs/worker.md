@@ -31,7 +31,7 @@ packages your workflows import. There is no separate worker package to install.
 ## Running a worker
 
 ```bash
-pip install flyke==0.1.0.dev0      # the SDK; on Linux and macOS the wheel also installs the flyke binary
+pip install flyke      # the SDK; on Linux and macOS the wheel also installs the flyke binary
                                     # (or: install.sh for the binary, plus `pip install flyke` for the SDK)
 
 flyke pools token builders --ttl 1h # on a machine with the CLI: prints a join token
@@ -83,7 +83,7 @@ crashes. Install the SDK in a virtual environment that the service user can read
 
 ```bash
 sudo python3 -m venv /opt/flyke
-sudo /opt/flyke/bin/pip install flyke==0.1.0.dev0   # also installs /opt/flyke/bin/flyke
+sudo /opt/flyke/bin/pip install flyke   # also installs /opt/flyke/bin/flyke
 
 # a system user whose home is the worker's state directory
 sudo useradd --system --create-home --home-dir /var/lib/flyke-worker --shell /usr/sbin/nologin flyke
