@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restart the worker whenever the SDK or worker source changes.
-exec watchfiles --filter python --sigint-timeout 10 \
-  "python /src/docker/worker-join.py" \
-  /src/sdk/src /src/workers/python/src
+# Rebuild and restart the worker whenever the SDK or the Go code changes.
+exec watchfiles --sigint-timeout 10 \
+  "sh /src/docker/worker-run.sh" \
+  /src/sdk/src /src/cli /src/api /src/flyke/server /src/flyke/internal

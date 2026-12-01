@@ -5,7 +5,7 @@
 1. **A client** for the control plane's REST API: start runs, stream logs, manage workers,
    pools, schedules, secrets and namespaces.
 2. **A complete local environment**: it embeds the control plane and the dashboard, and
-   starts a Python worker, so `flyke run` works with nothing installed or configured.
+   starts a worker (the agent built into the binary), so `flyke run` works with nothing installed or configured.
 
 This page explains how the CLI is organised, how it finds a control plane, and what
 happens when you type `flyke run`.
@@ -83,8 +83,8 @@ flyke run examples/deploy.py:DeployService --service=api --env=prod -f
 ```
 
 1. **Find Python.** `$FLYKE_PYTHON`, then `$VIRTUAL_ENV`, then a `.venv` next to the file or
-   in any parent directory, then `python3` / `python`. The first one that can
-   `import flyke, flyke_worker` wins.
+   in any parent directory, then `python3` / `python`. The first one with the `flyke`
+   package (recent enough to have `python -m flyke exec`) wins.
 2. **Read the workflow.** `python -m flyke manifest examples/deploy.py:DeployService` prints
    the workflow's manifest as JSON: name, entrypoint, inputs JSON schema, tasks and their
    options, triggers, and the diagram of `run()`. The CLI never parses Python itself.
@@ -116,16 +116,20 @@ With a dashboard, the CLI also prints the run's URL.
 │                         - listens on 127.0.0.1:8742, or a free port         │
 └──────────────────────────────────────▲──────────────────────────────────────┘
                                        │ flyke.worker.v1 over HTTP (loopback)
+┌──────────────────────────────────────┴──────────────────────────────────────┐
+│   worker agent (cli/internal/worker), in the same process, 16 slots         │
+│   its logs → temp file (or stderr with --debug)                             │
+└──────────────────────────────────────┬──────────────────────────────────────┘
+                                       │ JSON lines over pipes
                       ┌────────────────┴────────────────┐
-                      │  python -m flyke_worker join    │   subprocess, own process group
-                      │    --ephemeral --slots 16       │   logs → temp file (or stderr with --debug)
+                      │  python -m flyke exec           │   runs the workflow code
                       └─────────────────────────────────┘
 ```
 
 `cli/internal/local` boots the same `flyke/server` package the production binary uses, in
 dev mode (fast resync, local workflow discovery for the dashboard). It creates a join token
-for the `local` pool and starts the worker as a subprocess with that token, so the worker
-**registers over the real protocol**, exactly like a remote one.
+for the `local` pool and registers the built-in worker agent with that token, so the worker
+**registers over the real protocol**, exactly like a remote one (`flyke worker join`).
 
 | | `flyke run` (nothing running) | `flyke server --dev` |
 |---|---|---|
@@ -134,8 +138,8 @@ for the `local` pool and starts the worker as a subprocess with that token, so t
 | Worker | 1 local, 16 slots | 1 local (`--worker=false` for none, `--slots N`) |
 | Dashboard | yes, while the run lasts | yes, http://127.0.0.1:8742 |
 
-On exit, the CLI sends SIGTERM to the worker (which drains), kills its process group after
-5 seconds if needed, shuts the server down and removes `~/.flyke/local.json`.
+On exit, the CLI drains the worker, cancels running work after 5 seconds (killing the
+Python executor if it does not stop), shuts the server down and removes `~/.flyke/local.json`.
 
 **Why local mode embeds the real control plane.** Developers get one command and no setup,
 and what they test locally is the production code path: same scheduler, same store
@@ -174,7 +178,7 @@ subprocesses that print JSON:
 |---|---|---|
 | `python -m flyke manifest <file:Class> [--root]` | `run`, `deploy` | the workflow's manifest |
 | `python -m flyke discover <root>` | the dev server's dashboard | every workflow under a directory, with import errors |
-| `python -m flyke_worker join …` | local mode | a worker process |
+| `python -m flyke exec --fd N` | the worker agent (`flyke worker`, local mode) | runs work items; JSON lines over pipes |
 
 Keeping the Python side behind these commands means the CLI has no Python embedding and no
 knowledge of the SDK's internals. An SDK for another language would provide the same

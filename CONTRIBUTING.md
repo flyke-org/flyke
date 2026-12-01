@@ -21,7 +21,7 @@ This page explains how to get a change merged with as little back-and-forth as p
 | Suggest a feature | Open an issue describing the problem first, then the solution you have in mind. |
 | Fix a typo or a doc | Open a pull request directly. |
 | Add an example | Add a file under `examples/` and a row to `examples/README.md`. |
-| Write a worker in another language | Read [docs/protocol.md](docs/protocol.md) and open an issue so we can link to it. |
+| Write a worker (another language or platform) | Implement the protocol: read [docs/protocol.md](docs/protocol.md#writing-your-own-worker), and open an issue so we can link to it. |
 | Change the protocol, the store schema or the REST API | Open an issue **before** writing code. These are contracts other people depend on. |
 
 > [!IMPORTANT]
@@ -60,14 +60,15 @@ You need Go 1.26+, Python 3.11+, [uv](https://docs.astral.sh/uv/), Node.js LTS, 
 
 ### Changing the protocol (`api/proto`)
 
-The worker protocol is a public contract: workers in other languages implement it.
+The worker protocol is a public contract: any worker, ours or third-party, implements it,
+and the control plane must never depend on anything else a worker does.
 
 - Only **additive** changes inside `flyke.worker.v1`: new fields, new RPCs, new enum values.
   Never renumber, rename or change the type of an existing field.
 - Run `make gen` and commit the generated code under `api/gen/`.
 - Run `make lint` (`buf lint` + `buf breaking` against `main`).
 - Update [docs/protocol.md](docs/protocol.md) and both sides: the server
-  (`flyke/internal/adapter/workerapi`) and the Python worker (`workers/python`).
+  (`flyke/internal/adapter/workerapi`) and the worker agent (`cli/internal/worker`).
 
 ### Changing the store schema
 
@@ -121,9 +122,8 @@ What we expect in a PR:
 ```
 api/            protocol (proto) and REST types: the contract
 flyke/          control plane: domain → app → adapters; server/ is the composition root
-cli/            the `flyke` CLI and local mode
-sdk/            Python SDK: decorators, manifest, deterministic replayer
-workers/python/ Python worker agent
+cli/            the `flyke` CLI, local mode and the worker agent (`flyke worker`)
+sdk/            Python SDK: decorators, manifest, deterministic replayer, executor
 ui/             React dashboard
 docs/           user docs
 ```
@@ -132,12 +132,12 @@ Topic guides:
 
 - [docs/development.md](docs/development.md): developing locally
 - [docs/protocol.md](docs/protocol.md): the worker protocol and why it looks the way it does
-- [docs/worker.md](docs/worker.md): how the Python worker runs your code
+- [docs/worker.md](docs/worker.md): how the worker runs your code
 - [docs/cli.md](docs/cli.md): how the CLI is organised and how local mode works
 
 ## Licensing of contributions
 
-Flyke is under the Elastic License 2.0, except `sdk/`, `workers/python/` and `api/`, which
+Flyke is under the Elastic License 2.0, except `sdk/` and `api/`, which
 are under Apache-2.0 (see [LICENSING.md](LICENSING.md)). By submitting a contribution, you
 agree that it is licensed under the license of the directory it is in, and that you have the
 right to submit it.

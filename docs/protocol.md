@@ -4,6 +4,13 @@ The control plane and the workers share exactly one thing: this protocol. It is 
 [`api/proto/flyke/worker/v1/worker.proto`](../api/proto/flyke/worker/v1/worker.proto) and is
 licensed Apache-2.0, so anyone can implement a worker for it, in any language.
 
+**A worker is any process that speaks this protocol.** The control plane does not know or
+care what is on the other side: it never imports user code, never dials a worker, and has no
+private channel to the worker built into the `flyke` binary (`flyke worker join`). That agent
+is one implementation, and it uses nothing but the RPCs on this page. You can write your own
+worker, for another language, another runtime (containers, a cluster scheduler, serverless)
+or another platform, by implementing this protocol, without changing the control plane.
+
 This page explains **how it works**, **why it is designed this way**, and **how to write a
 worker** for it.
 
@@ -14,7 +21,7 @@ worker** for it.
 - [Leases, acks and fencing](#leases-acks-and-fencing)
 - [RPC reference](#rpc-reference)
 - [Why it looks like this](#why-it-looks-like-this)
-- [Writing a worker in another language](#writing-a-worker-in-another-language)
+- [Writing your own worker](#writing-your-own-worker)
 - [Compatibility rules](#compatibility-rules)
 
 ---
@@ -60,8 +67,8 @@ three protocols:
 
 | Protocol | Use it when |
 |---|---|
-| **Connect, HTTP/1.1 + JSON** | you want the smallest client: `POST /flyke.worker.v1.WorkerService/<Method>` with a JSON body. The Python worker uses this, with `httpx` only. |
-| **gRPC** (HTTP/2, h2c accepted) | your language has a good gRPC stack and you want generated clients |
+| **Connect, HTTP/1.1 + JSON** | you want the smallest client: `POST /flyke.worker.v1.WorkerService/<Method>` with a JSON body. Any HTTP client works; see [the curl walkthrough](#try-it-with-curl). |
+| **gRPC** (HTTP/2, h2c accepted) | your language has a good gRPC stack and you want generated clients (the built-in Go agent uses a generated Connect client) |
 | **gRPC-Web** | browsers and some proxies |
 
 Every request except `Register` sends the worker credential as
@@ -310,32 +317,96 @@ The workflow body is user code in the user's language, so only a worker can exec
 Sending the full history with each step means **no worker keeps state between steps**:
 any worker can take any step, and losing a worker loses nothing.
 
-## Writing a worker in another language
+## Writing your own worker
+
+The worker built into the `flyke` binary is the reference implementation, not a privileged
+one. Any process that implements the RPCs above is a worker, and the control plane treats it
+exactly like the built-in one: it is listed by `flyke workers ls`, placed in pools, drained,
+cordoned and revoked the same way.
+
+### What a worker must do
 
 A minimal worker that runs **tasks** only needs to:
 
-1. `Register` with a join token; keep the credential.
+1. `Register` with a join token (from `flyke pools token <pool>`); keep the credential.
+   Declare the runtimes it can run in `runtimes`, for example `["go/1.26"]` or
+   `["node/22"]`.
 2. Run a heartbeat loop with free slots and active lease ids; cancel the leases it is told
    to cancel; drain when asked.
 3. `Poll` with `maxItems` = free slots.
-4. For each task: `AckTask`, then run the function, then `CompleteTask` or `FailTask`.
-   Encode results as `{"encoding": "json/plain", "data": base64(json)}`.
-5. Exit when any call returns `unauthenticated`.
+4. For each task: `AckTask` (skip it if `proceed` is false), run the function, then
+   `CompleteTask` or `FailTask`. Encode results as
+   `{"encoding": "json/plain", "data": base64(json)}`. Report failures with a type and its
+   type hierarchy (`mro`), so retry policies can match them.
+5. Get the code from `source`: a directory (`localRoot`) or a bundle to download with
+   `FetchBundle` and check against its sha256 digest.
+6. Exit when any call returns `unauthenticated`.
+
+Optional, as your users need them: `PushLogs` (with a per-attempt `seq` for dedup),
+`GetSecret` (redact sensitive values from logs yourself), `Deregister` on exit.
 
 To also run **workflow bodies**, implement deterministic replay: assign refs in call order,
 resolve calls from history, emit commands for the rest, and detect non-determinism. The
 reference implementation is
 [`sdk/src/flyke/_internal/replay.py`](../sdk/src/flyke/_internal/replay.py), under 400 lines.
 
-Declare the runtime you support in `runtimes` (for example `go/1.26`) so the scheduler only
-sends you work you can run.
+### How work reaches your worker
 
-Implementations to read:
+The scheduler only gives a worker work it can run:
 
-- [`workers/python/src/flyke_worker/protocol.py`](../workers/python/src/flyke_worker/protocol.py):
-  the full Python client on Connect JSON.
+- **Runtime.** Each workflow's manifest has a `runtime` (`python/3.12`). A worker receives
+  the workflow only if one of its `runtimes` has the same language prefix (`python/…`).
+  A `node/22` worker never gets Python code, and the other way round.
+- **Pool and labels.** The join token decides the worker's pool; `@task(pool=…)` and pool
+  selectors match the worker's labels.
+
+A new language therefore needs two pieces: a **worker** that speaks this protocol, and an
+**SDK** that describes workflows as manifests (with that language's `runtime`) and replays
+their bodies. Manifests are registered with the REST API (`PUT /api/v1/namespaces/<ns>/workflows/<name>`,
+as `flyke deploy` does); the control plane only reads them, it never runs the code.
+
+### Try it with curl
+
+The whole protocol is usable with plain HTTP and JSON. This registers a worker that
+advertises a Go runtime, heartbeats and polls (the control plane is
+`flyke server --dev --worker=false`):
+
+```bash
+URL=http://127.0.0.1:8742/flyke.worker.v1.WorkerService
+TOKEN=$(flyke pools token default | awk '/flyke worker join/{print $NF}')
+
+curl -s $URL/Register -H 'Content-Type: application/json' -d '{
+  "joinToken": "'$TOKEN'", "hostname": "demo", "runtimes": ["go/1.26"],
+  "protocolVersion": "v1", "capacity": {"slots": 1}}'
+# {"workerName":"demo-dqyse", "credential":"flyke_wk_…", "labels":{"flyke.io/pool":"default"},
+#  "heartbeatIntervalSeconds":5, "leaseTtlSeconds":30}
+
+CREDENTIAL=flyke_wk_…
+curl -s $URL/Heartbeat -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $CREDENTIAL" -d '{"freeSlots": 1}'
+curl -s $URL/Poll -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $CREDENTIAL" -d '{"maxItems": 1, "waitSeconds": 20}'
+
+flyke workers ls   # demo-dqyse  Ready  default  0/1  go/1.26
+```
+
+### Implementations to read
+
+- [`cli/internal/worker`](../cli/internal/worker): the worker agent built into the `flyke`
+  binary (Go, generated Connect client over the public protocol). Start with `agent.go`
+  (heartbeat, poll, drain, revocation) and `client.go` (error codes and retries).
+  It runs Python code through the SDK's executor,
+  [`sdk/src/flyke/_internal/executor.py`](../sdk/src/flyke/_internal/executor.py), which
+  turns assignments into replays and task calls with
+  [`wire.py`](../sdk/src/flyke/_internal/wire.py). That pipe between the agent and the
+  executor is a detail of this implementation, not part of the contract: your worker can
+  run code however it likes.
+- [`flyke/server/custom_worker_test.go`](../flyke/server/custom_worker_test.go): a worker
+  for a made-up `node/22` runtime in about 100 lines of plain `net/http` + JSON (no generated
+  client), running a workflow end to end. It also shows that a Python worker is never offered
+  node work. Start here to see the smallest complete worker.
 - [`flyke/server/server_test.go`](../flyke/server/server_test.go): a Go test acting as a
-  worker through the generated gRPC client.
+  worker through the generated Connect client (retries, fencing, events).
 
 ## Compatibility rules
 

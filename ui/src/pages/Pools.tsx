@@ -164,7 +164,7 @@ function JoinDialog({ pool: p, onClose }: { pool: Pool; onClose: () => void }) {
   const create = useMutation({ mutationFn: () => client.createJoinToken(pool, ttl, maxUses, isShared(p)) });
   const url = window.location.origin;
   const tok: JoinToken | undefined = create.data;
-  const pip = tok ? `flyke-worker join --url ${url} --token ${tok.token}` : "";
+  const pip = tok ? `flyke worker join --url ${url} --token ${tok.token}` : "";
   const docker = tok ? `docker run -d --restart=always -v flyke-worker:/var/lib/flyke-worker \\\n  ghcr.io/flyke-org/worker-python join --url ${url} --token ${tok.token}` : "";
 
   return (
