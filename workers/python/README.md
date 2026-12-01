@@ -20,3 +20,6 @@ The credential is saved (mode 0600) in `~/.flyke-worker/credentials.json`
 (`--state-dir` / `FLYKE_WORKER_HOME`). `flyke-worker start` restarts with it,
 `flyke-worker leave` deregisters. SIGTERM drains: running work finishes, no new
 work is accepted.
+
+To run it as a service that starts after a reboot, `flyke-worker systemd-unit` prints a
+systemd unit for this installation (see `docs/worker.md` in the repository).

@@ -60,8 +60,12 @@ pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
 > Flyke only has development releases so far, so pin the version. Avoid `pip install --pre`:
 > it also pulls prereleases of dependencies such as `httpx`.
 
+> On Linux and macOS, `pip install flyke` also installs the `flyke` CLI into
+> `.venv/bin`, so you can skip the install script above if you like.
+
 > `flyke` finds your Python on its own. It checks `$FLYKE_PYTHON`, then the
-> active virtualenv, then a `.venv` folder next to your workflow file or in any
+> active virtualenv, then the Python next to the `flyke` binary (when it was
+> installed with pip), then a `.venv` folder next to your workflow file or in any
 > folder above it. If you see *"no Python interpreter with `flyke` and
 > `flyke-worker` installed was found"*, activate the venv or set
 > `FLYKE_PYTHON=/path/to/.venv/bin/python`.
@@ -256,6 +260,10 @@ flyke-worker leave     # deregister this machine
 Useful options: `--slots N` sets how many tasks run at once (default: number of
 CPUs), and `--labels k=v,...` adds labels you can use to target machines.
 Stopping the worker with Ctrl-C or SIGTERM lets running work finish first.
+
+To keep the worker running after you log out and start it again after a reboot,
+run it as a systemd service: `flyke-worker systemd-unit` prints a ready-to-use
+unit. See [worker.md](worker.md#running-as-a-systemd-service).
 
 ### 4.4 Check that it joined (Machine A)
 

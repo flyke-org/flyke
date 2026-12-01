@@ -3,7 +3,7 @@ GO_MODULES := api flyke cli
 UI_DEPS    := ui/node_modules/.package-lock.json
 GOBIN      := $(shell go env GOPATH)/bin
 
-.PHONY: all build ui ui-dev gen fmt test test-go test-py test-ui lint dev demo clean
+.PHONY: all build ui ui-dev gen fmt test test-go test-py test-ui lint dev demo wheels clean
 
 all: build
 
@@ -22,6 +22,10 @@ ui-dev: $(UI_DEPS)
 build: ui
 	cd cli   && go build -o ../bin/flyke ./cmd/flyke
 	cd flyke && go build -o ../bin/flyke-server ./cmd/flyke-server
+
+## wheels: build the Python packages into dist/python; the flyke wheels ship the CLI per platform
+wheels: ui
+	scripts/build-wheels.sh
 
 ## gen: regenerate protocol code from api/proto
 gen:

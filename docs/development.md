@@ -192,6 +192,21 @@ make lint     # buf breaking against the git history
 
 See [protocol.md](protocol.md) for the compatibility rules.
 
+## Building the Python packages
+
+```bash
+make wheels   # → dist/python
+```
+
+This builds the `flyke` CLI for linux/darwin × amd64/arm64 (static, `CGO_ENABLED=0`) and,
+for each one, a platform wheel of the SDK that ships the binary
+(`flyke-<v>-py3-none-<platform>.whl`), so `pip install flyke` installs the CLI as well. It
+also builds a pure `py3-none-any` SDK wheel for other platforms, the sdists, and the
+`flyke-worker` wheel. Upload everything in `dist/python` to PyPI. The binary is added by
+`sdk/hatch_build.py` only when `FLYKE_CLI_BINARY` and `FLYKE_WHEEL_PLATFORM` are set, so
+`uv sync` and `pip install ./sdk` still build the pure SDK. `FLYKE_VERSION` overrides the
+version printed by `flyke --version` (by default it comes from `sdk/pyproject.toml`).
+
 ## Troubleshooting
 
 | Symptom | Fix |

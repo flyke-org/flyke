@@ -3,6 +3,7 @@
 flyke-worker join --url https://flyke.example.com --token flyke_jt_xxx.yyy --labels region=eu
 flyke-worker start          # reuse the saved credential
 flyke-worker leave          # deregister and forget the credential
+flyke-worker systemd-unit   # print a systemd unit that runs `start` at boot
 """
 
 from __future__ import annotations
@@ -165,6 +166,61 @@ def cmd_leave(args: argparse.Namespace) -> int:
     return 0
 
 
+SYSTEMD_UNIT = """\
+# Flyke worker: runs `flyke-worker start` at boot with the credential saved by `join`.
+#
+#   flyke-worker systemd-unit | sudo tee /etc/systemd/system/flyke-worker.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now flyke-worker
+#
+# Create the service user and register once first, with the same state directory:
+#   sudo useradd --system --create-home --home-dir {state_dir} --shell /usr/sbin/nologin {user}
+#   sudo -u {user} {python} -m flyke_worker --state-dir {state_dir} join --no-start --url … --token …
+[Unit]
+Description=Flyke worker
+Documentation=https://github.com/flyke-org/flyke/blob/main/docs/worker.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User={user}
+{state_directory}# Optional KEY=value lines, e.g. FLYKE_WORKER_SLOTS=8 or variables your tasks read.
+EnvironmentFile=-/etc/flyke-worker.env
+ExecStart={python} -m flyke_worker --state-dir {state_dir} start
+# The first SIGTERM drains: stop polling, finish running work, exit 0. Give work time to
+# finish and signal only the agent, not the processes your tasks started.
+KillMode=mixed
+TimeoutStopSec={stop_timeout}
+Restart=on-failure
+RestartSec=5
+# 2: not registered, 3: credential revoked (`flyke workers rm`). Restarting will not help.
+RestartPreventExitStatus=2 3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def cmd_systemd_unit(args: argparse.Namespace) -> int:
+    state_dir = os.path.abspath(args.unit_state_dir)
+    rel = os.path.relpath(state_dir, "/var/lib")
+    # systemd creates /var/lib/<name> owned by User=; anywhere else must already exist.
+    state_directory = (
+        f"StateDirectory={rel}\nStateDirectoryMode=0700\n" if not rel.startswith("..") else ""
+    )
+    sys.stdout.write(
+        SYSTEMD_UNIT.format(
+            user=args.user,
+            python=sys.executable,
+            state_dir=state_dir,
+            state_directory=state_directory,
+            stop_timeout=args.stop_timeout,
+        )
+    )
+    return 0
+
+
 def main(argv: list | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="flyke-worker", description="Flyke worker for Python workflows"
@@ -206,6 +262,23 @@ def main(argv: list | None = None) -> int:
 
     leave = sub.add_parser("leave", help="deregister this worker")
     leave.set_defaults(fn=cmd_leave)
+
+    u = sub.add_parser(
+        "systemd-unit", help="print a systemd unit that runs `start` as a service at boot"
+    )
+    u.add_argument("--user", default="flyke", help="system user the worker runs as")
+    u.add_argument(
+        "--state-dir",
+        dest="unit_state_dir",
+        default="/var/lib/flyke-worker",
+        help="the service's credential and bundle cache directory",
+    )
+    u.add_argument(
+        "--stop-timeout",
+        default="5min",
+        help="how long running work may take to finish on stop before it is killed",
+    )
+    u.set_defaults(fn=cmd_systemd_unit)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
