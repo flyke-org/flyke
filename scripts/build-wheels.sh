@@ -4,7 +4,7 @@
 #   make ui && scripts/build-wheels.sh
 #
 # Options (environment variables):
-#   FLYKE_VERSION=0.1.0-dev.0   version printed by flyke --version (default: derived from sdk/pyproject.toml)
+#   FLYKE_VERSION=0.1.0   version printed by flyke --version (default: derived from sdk/pyproject.toml)
 #   OUT=dist/python             output directory
 set -eu
 
@@ -38,7 +38,7 @@ echo "$targets" | while read -r goos goarch platform; do
   bin="$stage/flyke_${goos}_${goarch}"
   echo "==> flyke $version $goos/$goarch ($platform)"
   (cd cli && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath \
-    -ldflags "-s -w -X github.com/flyke-org/flyke/cli/internal/cmd.Version=$version" \
+    -ldflags "-s -w -X github.com/flyke-org/flyke/cli/internal/cmd.Version=$version -X github.com/flyke-org/flyke/flyke/server.Version=$version" \
     -o "$bin" ./cmd/flyke)
   FLYKE_CLI_BINARY="$bin" FLYKE_WHEEL_PLATFORM="$platform" \
     uv build --quiet --wheel --out-dir "$out" sdk

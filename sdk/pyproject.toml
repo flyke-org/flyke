@@ -1,6 +1,6 @@
 [project]
 name = "flyke"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Flyke SDK: code-first durable workflows for application developers"
 readme = "README.md"
 requires-python = ">=3.11"
