@@ -64,6 +64,12 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
 ```
 
+On Linux and macOS (amd64 / arm64) the `flyke` wheel also contains the CLI, so this puts
+`flyke` in `.venv/bin` too. The install script is then optional.
+
+To run a worker as a service that starts after a reboot, see
+[docs/worker.md](docs/worker.md#running-as-a-systemd-service).
+
 To build from source instead, see [docs/development.md](docs/development.md).
 
 

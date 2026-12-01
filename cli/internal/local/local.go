@@ -70,6 +70,12 @@ func FindPython(hints ...string) (string, error) {
 	if venv := os.Getenv("VIRTUAL_ENV"); venv != "" {
 		candidates = append(candidates, filepath.Join(venv, "bin", "python"))
 	}
+	// Installed by `pip install flyke` (platform wheels): the interpreter of that
+	// environment sits next to this binary, even when the venv is not activated.
+	if exe, err := os.Executable(); err == nil {
+		dir := filepath.Dir(exe)
+		candidates = append(candidates, filepath.Join(dir, "python"), filepath.Join(dir, "python3"))
+	}
 	cwd, _ := os.Getwd()
 	for _, start := range append(hints, cwd) {
 		dir, _ := filepath.Abs(start)
@@ -98,7 +104,7 @@ func FindPython(hints ...string) (string, error) {
 		}
 	}
 	return "", errors.New("no Python interpreter with `flyke` and `flyke-worker` installed was found; " +
-		"run `uv sync` in the repository (or `pip install flyke flyke-worker`), or set FLYKE_PYTHON")
+		"run `pip install flyke-worker` in the environment that installed flyke (or `uv sync` in the repository), or set FLYKE_PYTHON")
 }
 
 // Manifest asks the SDK to describe a workflow without running it.

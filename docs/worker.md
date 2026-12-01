@@ -5,6 +5,7 @@ A worker is the process that runs your code. The control plane decides **what** 
 page explains how the Python worker does that and why it is built this way.
 
 - [Running a worker](#running-a-worker)
+- [Running as a systemd service](#running-as-a-systemd-service)
 - [Inside the worker](#inside-the-worker)
 - [What happens to one item of work](#what-happens-to-one-item-of-work)
 - [Where the code comes from](#where-the-code-comes-from)
@@ -29,6 +30,7 @@ flyke-worker join --url https://flyke.example.com --token flyke_jt_… --labels 
 | `flyke-worker join --url … --token …` | registers with a join token, saves the credential, starts |
 | `flyke-worker start` | starts again with the saved credential (after a reboot, in a systemd unit) |
 | `flyke-worker leave` | deregisters and deletes the saved credential |
+| `flyke-worker systemd-unit` | prints a systemd unit that runs `start` at boot ([below](#running-as-a-systemd-service)) |
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -55,6 +57,58 @@ so a restarted container reuses its credential.
 > [!TIP]
 > To run several workers on the same host, give each one its own `--state-dir`. Usually one
 > worker with more `--slots` is simpler.
+
+## Running as a systemd service
+
+On a Linux host, run the worker as a systemd service so it starts at boot and restarts if it
+crashes. Install it in a virtual environment that the service user can read (not under
+`/root` or someone's home):
+
+```bash
+sudo python3 -m venv /opt/flyke
+sudo /opt/flyke/bin/pip install flyke==0.1.0.dev0 flyke-worker==0.1.0.dev0
+
+# a system user whose home is the worker's state directory
+sudo useradd --system --create-home --home-dir /var/lib/flyke-worker --shell /usr/sbin/nologin flyke
+
+# register once, as that user (--no-start: the service will run it)
+sudo -u flyke /opt/flyke/bin/flyke-worker --state-dir /var/lib/flyke-worker \
+  join --no-start --url https://flyke.example.com --token flyke_jt_… --labels region=eu
+
+# install and start the unit
+/opt/flyke/bin/flyke-worker systemd-unit | sudo tee /etc/systemd/system/flyke-worker.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now flyke-worker
+journalctl -u flyke-worker -f
+```
+
+`flyke-worker systemd-unit` prints a unit that runs `flyke-worker start` with the Python
+it was run with, so `ExecStart` always points at the right environment:
+
+```ini
+[Service]
+Type=exec
+User=flyke
+StateDirectory=flyke-worker
+EnvironmentFile=-/etc/flyke-worker.env
+ExecStart=/opt/flyke/bin/python -m flyke_worker --state-dir /var/lib/flyke-worker start
+KillMode=mixed
+TimeoutStopSec=5min
+Restart=on-failure
+RestartPreventExitStatus=2 3
+```
+
+| Setting | Why |
+|---|---|
+| `EnvironmentFile=-/etc/flyke-worker.env` | optional `KEY=value` lines: `FLYKE_WORKER_SLOTS=8`, or variables your tasks read |
+| `KillMode=mixed`, `TimeoutStopSec=5min` | `systemctl stop` sends SIGTERM to the agent only, which [drains](#cancellation-drain-and-shutdown): running work gets up to 5 minutes to finish |
+| `Restart=on-failure` | restarts after a crash; a drained worker (exit 0) stays stopped until the next boot or `systemctl start` |
+| `RestartPreventExitStatus=2 3` | no restart loop when the worker is not registered (2) or its credential was revoked with `flyke workers rm` (3); run `join` again |
+
+Options: `--user NAME` (default `flyke`), `--state-dir DIR` (default `/var/lib/flyke-worker`)
+and `--stop-timeout` (default `5min`). Change them if your setup differs, and give `join` the
+same user and state directory. After upgrading with `pip install -U`, run
+`sudo systemctl restart flyke-worker`.
 
 ## Inside the worker
 

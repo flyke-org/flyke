@@ -8,8 +8,11 @@ license = "Apache-2.0"
 dependencies = []
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/flyke"]
+
+# Platform wheels also ship the `flyke` CLI binary; see hatch_build.py.
+[tool.hatch.build.targets.wheel.hooks.custom]
