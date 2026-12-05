@@ -191,6 +191,11 @@ flyke server --data-dir ./flyke-data
 The admin token protects the API and dashboard. Without it, anyone who can reach
 the port can control your workflows.
 
+The server stores its state in SQLite in `./flyke-data`, which is fine for this
+guide. For production, use PostgreSQL: set `FLYKE_DATABASE_URL`
+(`postgres://user:password@host:5432/flyke`) or pass `--database-url`. See
+[the database guide](database.md).
+
 In another terminal (on Machine A, or any machine with the CLI), point the CLI
 at the server. Use an address that Machine B can also reach, not `127.0.0.1`:
 

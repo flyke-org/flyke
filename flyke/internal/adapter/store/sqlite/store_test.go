@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/flyke-org/flyke/flyke/internal/app/ports"
 )
 
 // A database created before the retry columns existed is upgraded in place.
@@ -33,13 +35,18 @@ func TestOpenAddsColumnsToExistingDatabase(t *testing.T) {
 	defer s.Close()
 	for _, c := range addedColumns {
 		var n int
-		if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.column).Scan(&n); err != nil || n != 1 {
+		if err := s.DB().QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?`, c.table, c.column).Scan(&n); err != nil || n != 1 {
 			t.Fatalf("%s.%s missing (%v)", c.table, c.column, err)
 		}
 	}
-	var r runRepo = runRepo{s.db}
-	if got, err := r.GetByID(t.Context(), "old-run"); err != nil || got.Retry != nil {
-		t.Fatalf("existing run unreadable after migration: %v %+v", err, got)
+	if err := s.Read(t.Context(), func(r ports.Repos) error {
+		got, err := r.Runs().GetByID(t.Context(), "old-run")
+		if err == nil && got.Retry != nil {
+			t.Errorf("existing run has a retry plan after migration: %+v", got.Retry)
+		}
+		return err
+	}); err != nil {
+		t.Fatalf("existing run unreadable after migration: %v", err)
 	}
 	// Opening again is a no-op.
 	s.Close()

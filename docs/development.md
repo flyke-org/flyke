@@ -59,11 +59,25 @@ repository that is `./.venv`, created by `make dev`.
 ```bash
 ./bin/flyke server --dev                     # control plane + 1 local worker + dashboard on http://127.0.0.1:8742
 ./bin/flyke server --dev --data-dir ./.dev   # same, but keeps its state across restarts
+./bin/flyke server --dev --database-url "$FLYKE_DATABASE_URL"   # same, on PostgreSQL (see below)
 ./bin/flyke server --dev --worker=false      # no local worker: start your own (see below)
 ```
 
 Every other `flyke` command (`run`, `emit`, `logs`, `runs ls`…) finds this server through
 `~/.flyke/local.json` and uses it instead of starting its own.
+
+**On PostgreSQL.** SQLite is the default and needs nothing. To develop against
+PostgreSQL, as in production, start one in Docker and set `FLYKE_DATABASE_URL`;
+unset it to go back to SQLite:
+
+```bash
+make postgres          # container flyke-postgres on localhost:55432, data in the flyke-postgres volume
+export FLYKE_DATABASE_URL='postgres://flyke:flyke@127.0.0.1:55432/flyke?sslmode=disable'
+./bin/flyke server --dev
+make postgres-stop     # stop it, keep the data
+```
+
+See [database.md](database.md) for how the two databases differ.
 
 ### 4. Work on the dashboard
 
@@ -108,6 +122,7 @@ worker's credential apart from any other worker on the same machine.
 ```bash
 make test        # go vet + go test -race (api, flyke, cli), pytest, UI typecheck
 make test-go     # Go only
+make test-postgres  # the control plane's Go tests on PostgreSQL (starts `make postgres`)
 make test-py     # Python only: uv run pytest -q
 make fmt         # ruff lint + format (the pre-commit hook does this on each commit)
 ```
@@ -155,6 +170,15 @@ export FLYKE_TOKEN=<the same token>    # for the CLI on the host
 
 The server and the worker share the token from the environment.
 
+### On PostgreSQL
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --build
+```
+
+This adds a `postgres` service (also published on `localhost:55432`, user, password and
+database `flyke`) and points the server at it. `down -v` wipes its volume too.
+
 ### Useful commands
 
 ```bash
@@ -176,13 +200,15 @@ docker compose down -v                   # stop and wipe the server's data and c
 | `FLYKE_PYTHON` | CLI, `flyke worker` | Python interpreter with the `flyke` package, used to read manifests and to run workflow code |
 | `FLYKE_KEEP_LOGS=1` | CLI | keep the local worker's log file after `flyke run` |
 | `FLYKE_ADDR` | `flyke-server` | listen address, default `:8742` |
-| `FLYKE_DATA_DIR` | `flyke-server` | database and bundle directory, default `./flyke-data` |
+| `FLYKE_DATA_DIR` | `flyke-server` | data directory (bundles, secret key, SQLite database), default `./flyke-data` |
+| `FLYKE_DATABASE_URL` | server | database: empty = SQLite in the data dir, `postgres://…` = PostgreSQL ([database.md](database.md)) |
 | `FLYKE_ADMIN_TOKEN` | server | require this bearer token on the REST API |
 | `FLYKE_SECRET_KEY` | server | key that encrypts secrets at rest; default: `secret.key` in the data dir |
 | `FLYKE_URL` | `flyke worker join` | control plane URL, instead of `--url` |
 | `FLYKE_JOIN_TOKEN` | `flyke worker join` | join token, instead of `--token` |
 | `FLYKE_WORKER_HOME` | `flyke worker` | state directory (credential, bundle cache), default `~/.flyke-worker` |
 | `FLYKE_WORKER_SLOTS` | `flyke worker` | default for `--slots` (CPU count otherwise) |
+| `FLYKE_TEST_POSTGRES_URL` | `go test` | also run the control plane's tests on this PostgreSQL database (`make test-postgres` sets it) |
 
 ---
 
@@ -222,4 +248,5 @@ version printed by `flyke --version` (by default it comes from `sdk/pyproject.to
 | Runs stay `Pending` | no worker is connected to the run's pool: `flyke workers ls` |
 | Docker worker can't find the workflow file | add `--bundle` to `flyke run` |
 | Port 8742 is taken | another dev server runs; `flyke run` picks a free port, or stop it, or use `--addr` |
-| Stale state after a schema change | delete the data dir (`rm -rf ./flyke-data`, or `docker compose down -v`) |
+| Stale state after a schema change | delete the data dir (`rm -rf ./flyke-data`, or `docker compose down -v`); on PostgreSQL, drop and recreate the database |
+| *open store: connect: …* | PostgreSQL is not reachable at `FLYKE_DATABASE_URL`: start it (`make postgres`) or unset the variable to use SQLite |

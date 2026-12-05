@@ -1,28 +1,28 @@
-// Package sqlite implements ports.Store on SQLite (pure Go driver, no cgo).
-// It is the default store for local development and single-node installs.
+// Package sqlite opens the SQLite store (pure Go driver, no cgo). It is the
+// default store: local development and single-node installs. The repositories
+// themselves are in package sqlstore, shared with PostgreSQL.
 package sqlite
 
 import (
-	"context"
 	"database/sql"
 	_ "embed"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
 	_ "modernc.org/sqlite"
 
-	"github.com/flyke-org/flyke/flyke/internal/app/ports"
+	"github.com/flyke-org/flyke/flyke/internal/adapter/store/sqlstore"
 )
 
 //go:embed schema.sql
 var schema string
 
-type Store struct{ db *sql.DB }
+// Dialect is SQLite's: "?" placeholders, and one connection already runs
+// transactions one at a time.
+var Dialect = &sqlstore.Dialect{Name: "sqlite", WaitOrder: "rowid"}
 
 // Open opens (and migrates) a database. path ":memory:" gives an ephemeral store.
-func Open(path string) (*Store, error) {
+func Open(path string) (*sqlstore.Store, error) {
 	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(on)&_pragma=synchronous(NORMAL)"
 	if path == ":memory:" {
 		dsn = "file::memory:?_pragma=busy_timeout(5000)"
@@ -37,7 +37,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
-	return &Store{db: db}, nil
+	return sqlstore.New(db, Dialect), nil
 }
 
 // addedColumns are columns introduced after a table was first created.
@@ -100,112 +100,4 @@ func seedNamespaces(db *sql.DB) error {
 		}
 	}
 	return nil
-}
-
-func (s *Store) Close() error { return s.db.Close() }
-
-func (s *Store) Tx(ctx context.Context, fn func(ports.Repos) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := fn(&repos{q: tx}); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
-
-func (s *Store) Read(ctx context.Context, fn func(ports.Repos) error) error {
-	return fn(&repos{q: s.db})
-}
-
-type querier interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-type repos struct{ q querier }
-
-func (r *repos) Workflows() ports.WorkflowRepo   { return workflowRepo{r.q} }
-func (r *repos) Runs() ports.RunRepo             { return runRepo{r.q} }
-func (r *repos) History() ports.HistoryRepo      { return historyRepo{r.q} }
-func (r *repos) Tasks() ports.TaskRepo           { return taskRepo{r.q} }
-func (r *repos) Waits() ports.WaitRepo           { return waitRepo{r.q} }
-func (r *repos) Events() ports.EventRepo         { return eventRepo{r.q} }
-func (r *repos) Workers() ports.WorkerRepo       { return workerRepo{r.q} }
-func (r *repos) Pools() ports.PoolRepo           { return poolRepo{r.q} }
-func (r *repos) JoinTokens() ports.JoinTokenRepo { return tokenRepo{r.q} }
-func (r *repos) Logs() ports.LogRepo             { return logRepo{r.q} }
-func (r *repos) Schedules() ports.ScheduleRepo   { return scheduleRepo{r.q} }
-func (r *repos) Secrets() ports.SecretRepo       { return secretRepo{r.q} }
-func (r *repos) Namespaces() ports.NamespaceRepo { return namespaceRepo{r.q} }
-func (r *repos) AccessTokens() ports.AccessTokenRepo {
-	return accessTokenRepo{r.q}
-}
-func (r *repos) Bundles() ports.BundleRepo { return bundleRepo{r.q} }
-
-// ------------------------------------------------------------- helpers ----
-
-func notFound(err error) error {
-	if errors.Is(err, sql.ErrNoRows) {
-		return ports.ErrNotFound
-	}
-	return err
-}
-
-func toJSON(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "null"
-	}
-	return string(b)
-}
-
-// rawOrNull stores raw JSON, keeping SQL NULL for empty values.
-func rawOrNull(b json.RawMessage) any {
-	if len(b) == 0 {
-		return nil
-	}
-	return string(b)
-}
-
-func fromRaw(ns sql.NullString) json.RawMessage {
-	if !ns.Valid || ns.String == "" {
-		return nil
-	}
-	return json.RawMessage(ns.String)
-}
-
-func fromJSON[T any](s sql.NullString, out *T) {
-	if s.Valid && s.String != "" && s.String != "null" {
-		_ = json.Unmarshal([]byte(s.String), out)
-	}
-}
-
-func ns(t time.Time) int64 { return t.UTC().UnixNano() }
-
-func nsPtr(t *time.Time) any {
-	if t == nil {
-		return nil
-	}
-	return t.UTC().UnixNano()
-}
-
-func tFrom(n int64) time.Time { return time.Unix(0, n).UTC() }
-
-func tPtr(n sql.NullInt64) *time.Time {
-	if !n.Valid {
-		return nil
-	}
-	t := tFrom(n.Int64)
-	return &t
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
