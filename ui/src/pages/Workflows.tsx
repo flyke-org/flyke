@@ -46,7 +46,7 @@ export function Workflows() {
           return (
             <Card key={wf.metadata.name}
               title={<Link to={`/workflows/${wf.metadata.name}`}>{wf.metadata.name}</Link>}
-              actions={<button className="btn btn-sm btn-primary" onClick={() => setStarting(wf)}>▶ Run</button>}>
+              actions={<button className="btn btn-sm" onClick={() => setStarting(wf)}>Run…</button>}>
               <div className="stack" style={{ gap: 8 }}>
                 {m.description && <p className="secondary" style={{ margin: 0 }}>{m.description}</p>}
                 <div className="row gap-sm wrap">
@@ -90,7 +90,7 @@ export function WorkflowDetail() {
           <h1>{m.name}</h1>
           {m.description && <div className="subtitle">{m.description}</div>}
         </div>
-        <Link className="btn" to={`/schedules?new=${encodeURIComponent(m.name)}`}>⏲ Schedule…</Link>
+        <Link className="btn" to={`/schedules?new=${encodeURIComponent(m.name)}`}>Schedule…</Link>
       </div>
       <div className="grid grid-2">
         <Card title="Definition">
