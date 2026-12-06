@@ -72,9 +72,18 @@ and the control plane must never depend on anything else a worker does.
 
 ### Changing the store schema
 
-Schema changes go in `flyke/internal/adapter/store/sqlite/schema.sql` and must migrate
-existing databases. Add a test in `store_test.go` that opens an older schema (see
-`testdata/schema_v0.sql`) and checks that it upgrades.
+Flyke runs on SQLite and PostgreSQL with the same queries
+(`flyke/internal/adapter/store/sqlstore`), so a schema change goes in both schema files:
+
+- `store/sqlite/schema.sql`, plus an entry in `addedColumns` (`store/sqlite/store.go`) for
+  a new column of an existing table. Add a test in `store/sqlite/store_test.go` that opens
+  an older schema (see `testdata/schema_v0.sql`) and checks that it upgrades.
+- `store/postgres/schema.sql`, with `ALTER TABLE … ADD COLUMN IF NOT EXISTS` for a new
+  column of an existing table.
+
+Write queries that both databases accept: `?` placeholders (`?1` to reuse one),
+`INSERT … ON CONFLICT` rather than `INSERT OR IGNORE/REPLACE`, no engine-specific
+functions. Run `make test-postgres` before you submit. See [docs/database.md](docs/database.md).
 
 ### Changing the dashboard
 
@@ -87,6 +96,7 @@ check that `make test-ui` (typecheck) passes.
 |---|---|
 | `make test` | all of the below |
 | `make test-go` | `go vet` and `go test -race` in `api`, `flyke` and `cli` |
+| `make test-postgres` | the control plane's Go tests on PostgreSQL (starts one in Docker) |
 | `make test-py` | `pytest` for the SDK and the worker |
 | `make test-ui` | TypeScript typecheck of the dashboard |
 

@@ -33,7 +33,7 @@ type tenancy struct {
 func startTenancy(t *testing.T) *tenancy {
 	t.Helper()
 	srv, err := server.New(server.Config{
-		Addr: "127.0.0.1:0", InMemory: true, AdminToken: adminToken, ResyncInterval: 50 * time.Millisecond,
+		Addr: "127.0.0.1:0", DatabaseURL: dbURL(t), InMemory: true, AdminToken: adminToken, ResyncInterval: 50 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {

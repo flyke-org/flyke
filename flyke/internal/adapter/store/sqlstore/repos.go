@@ -1,4 +1,4 @@
-package sqlite
+package sqlstore
 
 import (
 	"context"
@@ -196,15 +196,11 @@ func (r runRepo) Create(ctx context.Context, x *run.Run) error {
 	if x.Retry != nil {
 		retryOf, retryPlan = x.Retry.Of, toJSON(x.Retry)
 	}
-	_, err := r.q.ExecContext(ctx, `INSERT INTO runs (`+runCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	return insertOnce(ctx, r.q, `INSERT INTO runs (`+runCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		x.ID, x.Namespace, x.Workflow, x.Version, string(x.Inputs), toJSON(x.Labels), string(x.Phase), x.Reason, x.Message,
 		x.ConcurrencyKey, x.IdempotencyKey, x.TriggeredBy, rawOrNull(x.Result), failureOrNull(x.Failure), b2i(x.NeedsStep),
 		string(x.TerminalCause), x.Compensation, x.HistoryLength, ns(x.CreatedAt), nsPtr(x.StartedAt), nsPtr(x.FinishedAt),
 		nsPtr(x.DeadlineAt), x.ResourceVersion, retryOf, retryPlan)
-	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return ports.ErrAlreadyExists
-	}
-	return err
 }
 
 func (r runRepo) Get(ctx context.Context, nsp, id string) (*run.Run, error) {
@@ -460,7 +456,7 @@ func (r taskRepo) ListActiveByWorker(ctx context.Context, w string) ([]*task.Tas
 }
 
 func (r taskRepo) FindSucceededByIdempotencyKey(ctx context.Context, nsp, key string) (*task.TaskRun, error) {
-	return r.one(ctx, `namespace=? AND idempotency_key=? AND phase='Succeeded' AND kind='task' ORDER BY finished_at DESC LIMIT 1`, nsp, key)
+	return r.one(ctx, `namespace=? AND idempotency_key=? AND phase='Succeeded' AND kind='task' ORDER BY finished_at DESC NULLS LAST LIMIT 1`, nsp, key)
 }
 
 func (r taskRepo) CountActiveInPool(ctx context.Context, pool string) (int, error) {
@@ -473,8 +469,13 @@ func (r taskRepo) CountActiveInPool(ctx context.Context, pool string) (int, erro
 
 type waitRepo struct{ q querier }
 
+// Create replaces any wait of the same run and ref; the new one counts as the
+// newest (it is deleted and inserted, not updated in place).
 func (r waitRepo) Create(ctx context.Context, w run.Wait) error {
-	_, err := r.q.ExecContext(ctx, `INSERT OR REPLACE INTO waits (run_id, ref, namespace, kind, name, where_json, deadline, done) VALUES (?,?,?,?,?,?,?,0)`,
+	if _, err := r.q.ExecContext(ctx, `DELETE FROM waits WHERE run_id=? AND ref=?`, w.RunID, w.Ref); err != nil {
+		return err
+	}
+	_, err := r.q.ExecContext(ctx, `INSERT INTO waits (run_id, ref, namespace, kind, name, where_json, deadline, done) VALUES (?,?,?,?,?,?,?,0)`,
 		w.RunID, w.Ref, w.Namespace, w.Kind, w.Name, toJSON(w.Where), nsPtr(w.Deadline))
 	return err
 }
@@ -502,7 +503,7 @@ func (r waitRepo) list(ctx context.Context, where string, args ...any) ([]run.Wa
 }
 
 func (r waitRepo) ListOpenEvent(ctx context.Context, nsp, name string) ([]run.Wait, error) {
-	return r.list(ctx, `done=0 AND kind='event' AND namespace=? AND name=? ORDER BY rowid`, nsp, name)
+	return r.list(ctx, `done=0 AND kind='event' AND namespace=? AND name=? ORDER BY `+r.q.d.WaitOrder, nsp, name)
 }
 
 func (r waitRepo) ListDue(ctx context.Context, now time.Time) ([]run.Wait, error) {
@@ -584,14 +585,10 @@ func scanWorker(sc interface{ Scan(...any) error }) (*worker.Worker, error) {
 }
 
 func (r workerRepo) Create(ctx context.Context, w *worker.Worker) error {
-	_, err := r.q.ExecContext(ctx, `INSERT INTO workers (`+workerCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	return insertOnce(ctx, r.q, `INSERT INTO workers (`+workerCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		w.Name, w.Namespace, w.Pool, w.Hostname, toJSON(w.Labels), toJSON(w.Runtimes), w.Slots, w.FreeSlots, toJSON(w.Capacity),
 		w.AgentVersion, string(w.Phase), b2i(w.Unschedulable), b2i(w.Draining), w.CredentialID, w.CredentialSum,
 		ns(w.LastHeartbeat), ns(w.CreatedAt))
-	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return ports.ErrAlreadyExists
-	}
-	return err
 }
 
 func (r workerRepo) Get(ctx context.Context, name string) (*worker.Worker, error) {
@@ -767,10 +764,11 @@ type logRepo struct{ q querier }
 func (r logRepo) Append(ctx context.Context, entries ...ports.LogEntry) (int, error) {
 	n := 0
 	for _, e := range entries {
-		res, err := r.q.ExecContext(ctx, `INSERT OR IGNORE INTO logs (namespace, run_id, work_id, task, ref, attempt, worker, seq,
-			time, level, source, stream, message, fields) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		// Lines already stored (same work item, attempt and seq) are skipped.
+		res, err := r.q.ExecContext(ctx, `INSERT INTO logs (namespace, run_id, work_id, task, ref, attempt, worker, seq,
+			time, level, source, stream, message, fields) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
 			e.Namespace, e.RunID, e.WorkID, e.Task, e.Ref, e.Attempt, e.Worker, e.Seq, ns(e.Time), e.Level, e.Source,
-			e.Stream, e.Message, rawOrNull(e.Fields))
+			text(e.Stream), text(e.Message), rawOrNull(e.Fields))
 		if err != nil {
 			return n, err
 		}
@@ -835,7 +833,11 @@ func (r scheduleRepo) Put(ctx context.Context, s *schedule.Schedule) error {
 	if inputs == nil {
 		inputs = map[string]any{}
 	}
-	_, err := r.q.ExecContext(ctx, `INSERT OR REPLACE INTO schedules (`+scheduleCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := r.q.ExecContext(ctx, `INSERT INTO schedules (`+scheduleCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT (namespace, name) DO UPDATE SET workflow=excluded.workflow, cron=excluded.cron, tz=excluded.tz,
+			inputs=excluded.inputs, missed=excluded.missed, paused=excluded.paused, declared=excluded.declared,
+			next_run_at=excluded.next_run_at, last_run_at=excluded.last_run_at, last_run_id=excluded.last_run_id,
+			last_error=excluded.last_error, created_at=excluded.created_at, updated_at=excluded.updated_at`,
 		s.Namespace, s.Name, s.Workflow, s.Cron, s.TZ, toJSON(inputs), string(s.Missed), b2i(s.Paused), b2i(s.Declared),
 		nsPtr(s.NextRunAt), nsPtr(s.LastRunAt), s.LastRunID, s.LastError, ns(s.CreatedAt), ns(s.UpdatedAt))
 	return err
@@ -900,25 +902,22 @@ const secretCols = `id, namespace, key, value, sensitive, type, created_at, upda
 func scanSecret(sc interface{ Scan(...any) error }) (secret.Secret, error) {
 	var s secret.Secret
 	var typ string
+	var sensitive int
 	var created, updated int64
-	if err := sc.Scan(&s.ID, &s.Namespace, &s.Key, &s.Value, &s.Sensitive, &typ, &created, &updated); err != nil {
+	if err := sc.Scan(&s.ID, &s.Namespace, &s.Key, &s.Value, &sensitive, &typ, &created, &updated); err != nil {
 		return s, notFound(err)
 	}
-	s.Type = secret.SecretType(typ)
+	s.Sensitive, s.Type = sensitive == 1, secret.SecretType(typ)
 	s.CreatedAt, s.UpdatedAt = tFrom(created), tFrom(updated)
 	return s, nil
 }
 
 func secretArgs(s secret.Secret) []any {
-	return []any{s.ID, s.Namespace, s.Key, s.Value, s.Sensitive, string(s.Type), ns(s.CreatedAt), ns(s.UpdatedAt)}
+	return []any{s.ID, s.Namespace, s.Key, s.Value, b2i(s.Sensitive), string(s.Type), ns(s.CreatedAt), ns(s.UpdatedAt)}
 }
 
 func (r secretRepo) Create(ctx context.Context, s secret.Secret) error {
-	_, err := r.q.ExecContext(ctx, `INSERT INTO secrets (`+secretCols+`) VALUES (?,?,?,?,?,?,?,?)`, secretArgs(s)...)
-	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return ports.ErrAlreadyExists
-	}
-	return err
+	return insertOnce(ctx, r.q, `INSERT INTO secrets (`+secretCols+`) VALUES (?,?,?,?,?,?,?,?)`, secretArgs(s)...)
 }
 
 func (r secretRepo) Put(ctx context.Context, s secret.Secret) error {
@@ -976,12 +975,8 @@ func scanNamespace(sc interface{ Scan(...any) error }) (tenant.Namespace, error)
 }
 
 func (r namespaceRepo) Create(ctx context.Context, n tenant.Namespace) error {
-	_, err := r.q.ExecContext(ctx, `INSERT INTO namespaces (name, description, shared_workers, created_at) VALUES (?,?,?,?)`,
+	return insertOnce(ctx, r.q, `INSERT INTO namespaces (name, description, shared_workers, created_at) VALUES (?,?,?,?)`,
 		n.Name, n.Description, b2i(n.SharedWorkers), ns(n.CreatedAt))
-	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return ports.ErrAlreadyExists
-	}
-	return err
 }
 
 func (r namespaceRepo) Get(ctx context.Context, name string) (tenant.Namespace, error) {
@@ -1119,7 +1114,7 @@ func (r accessTokenRepo) Delete(ctx context.Context, nsp, id string) error {
 type bundleRepo struct{ q querier }
 
 func (r bundleRepo) AddOwner(ctx context.Context, nsp, digest string, now time.Time) error {
-	_, err := r.q.ExecContext(ctx, `INSERT OR IGNORE INTO bundle_owners (namespace, digest, created_at) VALUES (?,?,?)`, nsp, digest, ns(now))
+	_, err := r.q.ExecContext(ctx, `INSERT INTO bundle_owners (namespace, digest, created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING`, nsp, digest, ns(now))
 	return err
 }
 

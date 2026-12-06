@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,9 @@ import (
 	"github.com/flyke-org/flyke/flyke/internal/adapter/crypto"
 	"github.com/flyke-org/flyke/flyke/internal/adapter/httpapi"
 	"github.com/flyke-org/flyke/flyke/internal/adapter/notify"
+	"github.com/flyke-org/flyke/flyke/internal/adapter/store/postgres"
 	"github.com/flyke-org/flyke/flyke/internal/adapter/store/sqlite"
+	"github.com/flyke-org/flyke/flyke/internal/adapter/store/sqlstore"
 	"github.com/flyke-org/flyke/flyke/internal/adapter/system"
 	"github.com/flyke-org/flyke/flyke/internal/adapter/workerapi"
 	"github.com/flyke-org/flyke/flyke/internal/app/controller"
@@ -37,9 +40,14 @@ var Version = "0.1.0-dev"
 type Config struct {
 	// Addr to listen on, e.g. "127.0.0.1:8742" or ":8742".
 	Addr string
-	// DataDir holds the database and bundles. Empty = ephemeral temp dir.
+	// DataDir holds bundles, the secret key file, the dev playground and,
+	// unless DatabaseURL is set, the SQLite database. Empty = ephemeral temp dir.
 	DataDir string
-	// InMemory keeps the database in memory (implies an ephemeral server).
+	// DatabaseURL selects the database. Empty = SQLite (DataDir/flyke.db);
+	// postgres://… or postgresql://… = PostgreSQL. See DatabaseURLHelp.
+	DatabaseURL string
+	// InMemory keeps the SQLite database in memory (implies an ephemeral
+	// server). Ignored when DatabaseURL is set.
 	InMemory bool
 	// Dev relaxes scheduling rules for single-machine development.
 	Dev bool
@@ -63,7 +71,7 @@ type Config struct {
 type Server struct {
 	cfg      Config
 	svc      *usecase.Service
-	store    *sqlite.Store
+	store    *sqlstore.Store
 	http     *http.Server
 	listener net.Listener
 	cancel   context.CancelFunc
@@ -89,11 +97,7 @@ func New(cfg Config) (*Server, error) {
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return nil, err
 	}
-	dbPath := filepath.Join(cfg.DataDir, "flyke.db")
-	if cfg.InMemory {
-		dbPath = ":memory:"
-	}
-	store, err := sqlite.Open(dbPath)
+	store, err := openStore(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("open store: %w", err)
 	}
@@ -235,6 +239,36 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 	return err
 }
+
+// DatabaseURLHelp describes the values of Config.DatabaseURL, for flag help.
+const DatabaseURLHelp = "database: empty = SQLite in the data directory, postgres://user:pass@host:5432/db = PostgreSQL"
+
+// openStore opens the database cfg.DatabaseURL names.
+func openStore(cfg Config) (*sqlstore.Store, error) {
+	switch u := cfg.DatabaseURL; {
+	case u == "":
+		path := filepath.Join(cfg.DataDir, "flyke.db")
+		if cfg.InMemory {
+			path = ":memory:"
+		}
+		return sqlite.Open(path)
+	case postgres.IsURL(u):
+		return postgres.Open(u)
+	default:
+		return nil, fmt.Errorf("unsupported database URL %q: use postgres:// or postgresql://, or leave it empty for SQLite", redactURL(u))
+	}
+}
+
+// redactURL hides the password of a database URL in messages.
+func redactURL(u string) string {
+	if p, err := url.Parse(u); err == nil && p.User != nil {
+		return p.Redacted()
+	}
+	return u
+}
+
+// Database names the database engine in use ("sqlite" or "postgres").
+func (s *Server) Database() string { return s.store.Dialect() }
 
 // secretCipher builds the cipher of sensitive secrets from cfg.SecretKey,
 // $FLYKE_SECRET_KEY or the data directory's key file, in that order.

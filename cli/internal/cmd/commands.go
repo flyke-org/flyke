@@ -28,7 +28,7 @@ import (
 // ---------------------------------------------------------------- server ----
 
 func newServerCmd() *cobra.Command {
-	var addr, dataDir, adminToken string
+	var addr, dataDir, databaseURL, adminToken string
 	var dev, withWorker bool
 	var slots int
 	c := &cobra.Command{
@@ -51,14 +51,15 @@ func newServerCmd() *cobra.Command {
 					addr = local.DefaultAddr
 				}
 				cl, err := local.Start(context.WithoutCancel(ctx), local.Options{
-					Python: python, WithWorker: withWorker, Slots: slots, Addr: addr, DataDir: dataDir,
+					Python: python, WithWorker: withWorker, Slots: slots, Addr: addr, DataDir: dataDir, DatabaseURL: databaseURL,
 					Logger: logger, WorkerOutput: os.Stderr, UI: ui.FS(),
 				})
 				if err != nil {
 					return err
 				}
 				defer cl.Stop()
-				logger.Info("flyke dev control plane started", "url", cl.Server.URL(), "local_worker", withWorker, "persistent", dataDir != "")
+				logger.Info("flyke dev control plane started", "url", cl.Server.URL(), "local_worker", withWorker,
+					"persistent", dataDir != "" || databaseURL != "", "database", cl.Server.Database())
 				announceUI(cl.Server)
 				<-ctx.Done()
 				return nil
@@ -69,14 +70,14 @@ func newServerCmd() *cobra.Command {
 			if dataDir == "" {
 				dataDir = "./flyke-data"
 			}
-			srv, err := server.New(server.Config{Addr: addr, DataDir: dataDir, AdminToken: adminToken, Logger: logger, UI: ui.FS()})
+			srv, err := server.New(server.Config{Addr: addr, DataDir: dataDir, DatabaseURL: databaseURL, AdminToken: adminToken, Logger: logger, UI: ui.FS()})
 			if err != nil {
 				return err
 			}
 			if err := srv.Start(ctx); err != nil {
 				return err
 			}
-			logger.Info("flyke control plane started", "url", srv.URL(), "data_dir", dataDir)
+			logger.Info("flyke control plane started", "url", srv.URL(), "data_dir", dataDir, "database", srv.Database())
 			announceUI(srv)
 			if adminToken == "" {
 				logger.Warn("REST API is unauthenticated; set --admin-token (or FLYKE_ADMIN_TOKEN) for shared deployments")
@@ -89,6 +90,7 @@ func newServerCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&addr, "addr", "", "listen address (default :8742, dev: 127.0.0.1:8742)")
 	c.Flags().StringVar(&dataDir, "data-dir", "", "persist state here (dev default: in-memory)")
+	c.Flags().StringVar(&databaseURL, "database-url", os.Getenv("FLYKE_DATABASE_URL"), server.DatabaseURLHelp+" (env FLYKE_DATABASE_URL)")
 	c.Flags().StringVar(&adminToken, "admin-token", os.Getenv("FLYKE_ADMIN_TOKEN"), "require this bearer token on the REST API")
 	c.Flags().BoolVar(&dev, "dev", false, "development mode: relaxed scheduling, local discovery")
 	c.Flags().BoolVar(&withWorker, "worker", true, "with --dev, also start a local worker")
