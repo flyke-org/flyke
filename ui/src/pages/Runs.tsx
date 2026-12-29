@@ -62,7 +62,7 @@ export function Runs() {
         )}
         <div className="chips" role="group" aria-label="Phase filter">
           {PHASES.map((p) => (
-            <button key={p} className={`btn btn-sm ${selected.has(p) ? "btn-primary" : ""}`} onClick={() => toggle(p)} aria-pressed={selected.has(p)}>{p}</button>
+            <button key={p} className="btn btn-sm" onClick={() => toggle(p)} aria-pressed={selected.has(p)}>{p}</button>
           ))}
           {selected.size > 0 && <button className="btn btn-sm btn-ghost" onClick={() => set("phase", "")}>Clear</button>}
         </div>

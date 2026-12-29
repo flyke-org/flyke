@@ -5,6 +5,9 @@
 # With auth enabled (server and worker share the token):
 #   FLYKE_ADMIN_TOKEN=$(openssl rand -hex 32) docker compose up --build
 #
+# On PostgreSQL instead of SQLite (see docker-compose.postgres.yml):
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --build
+#
 #   dashboard (Vite, hot reload)  http://localhost:5173
 #   control plane API             http://localhost:8742
 #
@@ -28,6 +31,8 @@ services:
     environment:
       # Enables auth when set: FLYKE_ADMIN_TOKEN=... docker compose up
       FLYKE_ADMIN_TOKEN: ${FLYKE_ADMIN_TOKEN:-}
+      # Empty = SQLite in the server-data volume; postgres://... = PostgreSQL.
+      FLYKE_DATABASE_URL: ${FLYKE_DATABASE_URL:-}
     ports:
       - "8742:8742"
     volumes:

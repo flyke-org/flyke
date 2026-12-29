@@ -26,7 +26,7 @@ happens when you type `flyke run`.
 ```
 flyke
 ├── run <file.py:Workflow> [--input=value…] [-f] [-d] [--bundle] [--root DIR]
-├── server [--dev] [--data-dir] [--admin-token] [--addr] [--worker=false] [--slots]
+├── server [--dev] [--data-dir] [--database-url] [--admin-token] [--addr] [--worker=false] [--slots]
 ├── deploy <file.py:Workflow>…  [--root DIR]
 │
 ├── runs ls [--workflow] [--version] [--phase] [--limit]  -  runs get <run> [--history] [--json]
@@ -111,7 +111,7 @@ With a dashboard, the CLI also prints the run's URL.
 ┌──────────────────────────── flyke (one process) ────────────────────────────┐
 │                                                                             │
 │   CLI command ──REST──▶ embedded control plane (flyke/server)               │
-│                         - SQLite in memory (or --data-dir)                  │
+│                         - SQLite in memory (or --data-dir, --database-url)  │
 │                         - dashboard from the embedded ui/ build             │
 │                         - listens on 127.0.0.1:8742, or a free port         │
 └──────────────────────────────────────▲──────────────────────────────────────┘
@@ -134,7 +134,7 @@ for the `local` pool and registers the built-in worker agent with that token, so
 | | `flyke run` (nothing running) | `flyke server --dev` |
 |---|---|---|
 | Lifetime | the run | until Ctrl-C |
-| State | in memory | in memory, or `--data-dir` |
+| State | in memory | in memory, or `--data-dir` (SQLite on disk), or `--database-url` (PostgreSQL) |
 | Worker | 1 local, 16 slots | 1 local (`--worker=false` for none, `--slots N`) |
 | Dashboard | yes, while the run lasts | yes, http://127.0.0.1:8742 |
 

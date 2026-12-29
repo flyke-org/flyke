@@ -41,7 +41,7 @@ type harness struct {
 func start(t *testing.T) *harness {
 	t.Helper()
 	srv, err := server.New(server.Config{
-		Addr: "127.0.0.1:0", InMemory: true, ResyncInterval: 50 * time.Millisecond,
+		Addr: "127.0.0.1:0", DatabaseURL: dbURL(t), InMemory: true, ResyncInterval: 50 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
@@ -256,7 +256,7 @@ func TestServesUIWithSPAFallback(t *testing.T) {
 		"index.html":     {Data: []byte("<html>flyke ui</html>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
 	}
-	srv, err := server.New(server.Config{Addr: "127.0.0.1:0", InMemory: true, UI: ui, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	srv, err := server.New(server.Config{DatabaseURL: dbURL(t), Addr: "127.0.0.1:0", InMemory: true, UI: ui, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

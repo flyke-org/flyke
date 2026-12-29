@@ -1,0 +1,31 @@
+#
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --build
+#
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: flyke
+      POSTGRES_PASSWORD: flyke
+      POSTGRES_DB: flyke
+    ports:
+      - "55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # -h: the server accepts TCP connections only once initialisation is over.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "flyke", "-d", "flyke"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  server:
+    environment:
+      FLYKE_DATABASE_URL: postgres://flyke:flyke@postgres:5432/flyke?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

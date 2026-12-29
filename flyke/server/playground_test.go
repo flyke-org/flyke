@@ -33,7 +33,7 @@ func startPlayground(t *testing.T, dev bool) *harness {
 	t.Helper()
 	dir := t.TempDir()
 	srv, err := server.New(server.Config{
-		Addr: "127.0.0.1:0", DataDir: dir, Dev: dev, ResyncInterval: 50 * time.Millisecond,
+		Addr: "127.0.0.1:0", DatabaseURL: dbURL(t), DataDir: dir, Dev: dev, ResyncInterval: 50 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Discover: fakeDiscover,
 	})
 	if err != nil {

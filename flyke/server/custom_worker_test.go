@@ -71,7 +71,7 @@ func jsonPayload(v any) map[string]string {
 
 func TestAnyProcessSpeakingTheProtocolIsAWorker(t *testing.T) {
 	srv, err := server.New(server.Config{
-		Addr: "127.0.0.1:0", InMemory: true, ResyncInterval: 50 * time.Millisecond,
+		Addr: "127.0.0.1:0", DatabaseURL: dbURL(t), InMemory: true, ResyncInterval: 50 * time.Millisecond,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {

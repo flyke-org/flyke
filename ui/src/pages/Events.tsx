@@ -20,7 +20,7 @@ export function Events() {
           <h1>Events</h1>
           <div className="subtitle">Events resume runs waiting in <code>wait_for()</code> and fire <code>on.event()</code> triggers</div>
         </div>
-        <button className="btn btn-primary" onClick={() => setEmitting(true)}>⚡ Emit event</button>
+        <button className="btn btn-primary" onClick={() => setEmitting(true)}>Emit event</button>
       </div>
       <div className="row gap-sm">
         <input placeholder="Filter by exact event name (e.g. deploy.approved)" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ width: 360 }} />

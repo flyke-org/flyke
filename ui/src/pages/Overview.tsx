@@ -3,7 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import type { Run, RunPhase } from "../api/types";
 import { EmitDialog } from "../components/forms";
 import { ago, span } from "../components/format";
-import { Icon, type IconName } from "../components/icons";
 import { Card, Empty, ErrorBox, PhaseBadge, useNow } from "../components/ui";
 import { openWait, useRunHistory, useRuns, useWorkers } from "./hooks";
 
@@ -11,13 +10,12 @@ const DAY = 86_400_000;
 
 type Tone = "info" | "waiting" | "warning" | "critical" | "good" | "accent";
 
-function Tile({ label, value, sub, tone = "accent", icon, to, meter }: {
-  label: string; value: number | string; sub?: string; tone?: Tone; icon: IconName; to?: string; meter?: number | null;
+function Tile({ label, value, sub, tone = "accent", to, meter }: {
+  label: string; value: number | string; sub?: string; tone?: Tone; to?: string; meter?: number | null;
 }) {
   const body = (
     <>
       <span className="tile-head">
-        <span className="tile-icon"><Icon name={icon} /></span>
         <span className="tile-label">{label}</span>
       </span>
       <span className="tile-value">{value}</span>
@@ -45,7 +43,6 @@ export function Overview() {
     return {
       running: count(["Running", "Pending", "Compensating"]),
       waiting: count(["Waiting"]),
-      queued: count(["Queued"]),
       paused: count(["Paused"]),
       failed24: count(["Failed", "TimedOut"], recent),
       succeeded24: ok,
@@ -68,20 +65,19 @@ export function Overview() {
       </div>
       <ErrorBox error={runs.error} />
       <div className="tiles">
-        <Tile label="Running" icon="runs" value={stats.running} tone="info" to="/runs?phase=Running,Pending,Compensating" sub="in progress now" />
-        <Tile label="Waiting on events" icon="schedules" value={stats.waiting} tone="waiting" to="/runs?phase=Waiting" sub={stats.queued ? `${stats.queued} queued` : "none queued"} />
-        <Tile label="Paused" icon="pause" value={stats.paused} tone="warning" to="/runs?phase=Paused" sub="needs a human" />
-        <Tile label="Failed · 24h" icon="failed" value={stats.failed24} tone="critical" to="/runs?phase=Failed,TimedOut" sub="failed or timed out" />
-        <Tile label="Succeeded · 24h" icon="check" value={stats.succeeded24} tone="good" to="/runs?phase=Succeeded"
-          sub={stats.rate === null ? "no finished runs" : `${stats.rate}% success rate`} meter={stats.rate} />
-        <Tile label="Workers ready" icon="workers" value={`${ready}/${workers.data?.length ?? 0}`} to="/workers"
+        <Tile label="Running" value={stats.running} tone="info" to="/runs?phase=Running,Pending,Compensating" />
+        <Tile label="Waiting on events" value={stats.waiting} tone="waiting" to="/runs?phase=Waiting" />
+        <Tile label="Paused" value={stats.paused} tone="warning" to="/runs?phase=Paused" />
+        <Tile label="Failed · 24h" value={stats.failed24} tone="critical" to="/runs?phase=Failed,TimedOut" />
+        <Tile label="Succeeded · 24h" value={stats.succeeded24} tone="good" to="/runs?phase=Succeeded" meter={stats.rate} />
+        <Tile label="Workers ready" value={`${ready}/${workers.data?.length ?? 0}`} to="/workers"
           sub={`${busySlots}/${totalSlots} slots busy`} meter={totalSlots ? (busySlots / totalSlots) * 100 : 0} />
       </div>
 
       <div className="grid grid-2">
-        <Card title={<>Needs attention{attention.length > 0 && <span className="count-pill">{attention.length}</span>}</>} className="flush">
+        <Card title={<>Needs attention{attention.length > 0 && <span className="head-count">{attention.length}</span>}</>} className="flush">
           {attention.length === 0 ? (
-            <Empty>Nothing is paused or waiting. 🎉</Empty>
+            <Empty>Nothing is paused or waiting.</Empty>
           ) : (
             <div className="table-wrap">
               <table className="table">

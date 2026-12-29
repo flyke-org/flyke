@@ -19,11 +19,11 @@ self.MonacoEnvironment = {
 // Editor themes that sit on the dashboard's surfaces (see styles.css tokens).
 monaco.editor.defineTheme("flyke-light", {
   base: "vs", inherit: true, rules: [],
-  colors: { "editor.background": "#ffffff", "editor.lineHighlightBackground": "#f2f2f9", "editorLineNumber.foreground": "#a3a3b8", "editorCursor.foreground": "#5b4bf5", "editor.selectionBackground": "#d9d4ff" },
+  colors: { "editor.background": "#ffffff", "editor.lineHighlightBackground": "#f4f4f5", "editorLineNumber.foreground": "#a1a1aa", "editorCursor.foreground": "#4f46e5", "editor.selectionBackground": "#dfe0ff" },
 });
 monaco.editor.defineTheme("flyke-dark", {
   base: "vs-dark", inherit: true, rules: [],
-  colors: { "editor.background": "#11111c", "editor.lineHighlightBackground": "#181826", "editorLineNumber.foreground": "#66667f", "editorCursor.foreground": "#7c6cff", "editor.selectionBackground": "#3a3180", "editorWidget.background": "#181826", "editorWidget.border": "#36364f" },
+  colors: { "editor.background": "#141416", "editor.lineHighlightBackground": "#1a1a1d", "editorLineNumber.foreground": "#5f5f68", "editorCursor.foreground": "#a5a8fb", "editor.selectionBackground": "#2e2f5c", "editorWidget.background": "#1a1a1d", "editorWidget.border": "#3a3a40" },
 });
 
 loader.config({ monaco });

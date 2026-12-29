@@ -142,7 +142,9 @@ type Options struct {
 	Addr string
 	// DataDir persists state; empty means ephemeral (in-memory).
 	DataDir string
-	Logger  *slog.Logger
+	// DatabaseURL selects PostgreSQL (postgres://…) instead of SQLite.
+	DatabaseURL string
+	Logger      *slog.Logger
 	// WorkerOutput receives the worker's own logs (default: a temp file).
 	WorkerOutput io.Writer
 	// UI is the dashboard to serve (nil = API only).
@@ -164,7 +166,7 @@ func Start(ctx context.Context, o Options) (*Cluster, error) {
 		}
 	}
 	cfg := server.Config{
-		Addr: addr, DataDir: o.DataDir, InMemory: o.DataDir == "", Dev: true,
+		Addr: addr, DataDir: o.DataDir, DatabaseURL: o.DatabaseURL, InMemory: o.DataDir == "", Dev: true,
 		ResyncInterval: 250 * time.Millisecond, Logger: o.Logger, UI: o.UI,
 	}
 	if o.Python != "" {

@@ -12,7 +12,7 @@ Retries, sagas, waits for humans and replay after crashes, without a DAG or YAML
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
 [![React](https://img.shields.io/badge/Dashboard-React_+_Vite-61DAFB?style=flat-square&logo=react&logoColor=black)](ui/)
-[![SQLite](https://img.shields.io/badge/Storage-SQLite_built_in-003B57?style=flat-square&logo=sqlite&logoColor=white)](flyke/internal/adapter/store/sqlite)
+[![Storage](https://img.shields.io/badge/Storage-SQLite_·_PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)](docs/database.md)
 [![Protocol](https://img.shields.io/badge/Protocol-Connect_/_gRPC-244c5a?style=flat-square)](docs/protocol.md)
 [![License](https://img.shields.io/badge/License-ELv2_·_SDK_Apache--2.0-8A2BE2?style=flat-square)](LICENSING.md)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](CONTRIBUTING.md)
@@ -32,10 +32,10 @@ Retries, sagas, waits for humans and replay after crashes, without a DAG or YAML
 </div>
 
 One command installs Flyke, a workflow is one Python class, run it with
-`flyke run` nothing else to set up. Here is what happens in the demo:
+**flyke run** nothing else to set up. Here is what happens in the demo:
 
 Your laptop uses the same protocol as production, so moving the workflow to remote workers
-is a matter of starting `flyke server` and pointing workers at it. The details are under
+is a matter of starting **flyke server** and pointing workers at it. The details are under
 [How it works](#-how-it-works).
 
 ## 🚀 Quick start
@@ -46,7 +46,7 @@ is a matter of starting `flyke server` and pointing workers at it. The details a
 
 ### Install
 
-**CLI** (Linux / macOS, amd64 / arm64). The `flyke` binary includes the control plane and
+**CLI** (Linux / macOS, amd64 / arm64). The **flyke** binary includes the control plane and
 the dashboard:
 
 ```sh
@@ -54,8 +54,8 @@ curl -fsSL https://raw.githubusercontent.com/flyke-org/flyke/main/install.sh | s
 ```
 
 It installs the newest [release](https://github.com/flyke-org/flyke/releases) to
-`/usr/local/bin`. Set `FLYKE_INSTALL_DIR=~/.local/bin` to install elsewhere, or
-`FLYKE_VERSION=0.1.0` to pin a version.
+**/usr/local/bin**. Set `FLYKE_INSTALL_DIR=~/.local/bin` to install elsewhere, or
+**FLYKE_VERSION=0.1.0** to pin a version.
 
 **Python SDK** (Python 3.11+), in your project's virtual environment:
 
@@ -64,12 +64,12 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install flyke
 ```
 
-The worker agent is built into the `flyke` binary (`flyke worker join`), so there is no
-separate worker package to install: a worker host needs the binary and a Python with `flyke`
+The worker agent is built into the **flyke** binary (**flyke worker join**), so there is no
+separate worker package to install: a worker host needs the binary and a Python with **flyke**
 (plus whatever your workflows import).
 
-On Linux and macOS (amd64 / arm64) the `flyke` wheel also contains the CLI, so this puts
-`flyke` in `.venv/bin` too. The install script is then optional.
+On Linux and macOS (amd64 / arm64) the **flyke** wheel also contains the CLI, so this puts
+**flyke** in **.venv/bin** too. The install script is then optional.
 
 To run a worker as a service that starts after a reboot, see
 [docs/worker.md](docs/worker.md#running-as-a-systemd-service).
@@ -95,7 +95,7 @@ class DeployService:
         return {"image": image}
 ```
 
-With nothing configured, `flyke run` starts an in-process control plane and a local
+With nothing configured, **flyke run** starts an in-process control plane and a local
 worker subprocess. They talk over the same protocol as production, so a workflow that
 works on your laptop works the same way on remote workers.
 
@@ -120,14 +120,14 @@ survives crashes, restarts and waits that last days, and continues from where it
 <td width="50%" valign="top">
 
 #### 🐍 Plain Python
-Fields are inputs, `@task` marks a step, and `run()` is ordinary code:
-`if`, `for`, `asyncio.gather`. There is no DAG object and no operators.
+Fields are inputs, **@task** marks a step, and **run()** is ordinary code:
+**if**, **for**, **asyncio.gather**. There is no DAG object and no operators.
 
 </td>
 <td width="50%" valign="top">
 
 #### 💾 Durable by replay
-Every step is recorded. After a crash, `run()` is replayed against the history
+Every step is recorded. After a crash, **run()** is replayed against the history
 and finished tasks are **never run again**.
 
 </td>
@@ -160,7 +160,7 @@ for good.
 
 #### 📦 One binary, nothing to install
 The control plane, SQLite storage and the dashboard are in one Go binary.
-`flyke run` starts everything locally.
+**flyke run** starts everything locally. In production, point it at PostgreSQL.
 
 </td>
 </tr>
@@ -178,31 +178,7 @@ The control plane, SQLite storage and the dashboard are in one Go binary.
 - [License](#-license)
 
 
-## 🧠 How it works
-
-```
-          flyke CLI            dashboard            your app
-              │                    │                    │
-              └────────────────────┼────────────────────┘
-                                   │  REST
-                                   ▼
-             ╔═════════════════════════════════════════════╗
-             ║         CONTROL PLANE  -  flyke server      ║
-             ║                                             ║
-             ║   runs - history - scheduler - triggers     ║
-             ║   secrets - namespaces - embedded UI        ║
-             ║   ─────────────────────────────────────     ║
-             ╚═════════════════════════════════════════════╝
-                                   ▲
-                                   │  flyke.worker.v1  (Connect over HTTP/JSON, or gRPC)
-                                   │
-              ┌────────────────────┼────────────────────┐
-              │                    │                    │
-       ┌──────┴──────┐      ┌──────┴──────┐      ┌──────┴──────┐
-       │   worker    │      │   worker    │      │   worker    │
-       │  pool=main  │      │  pool=main  │      │  pool=gpu   │
-       └─────────────┘      └─────────────┘      └─────────────┘
-```
+## How it works
 
 The **control plane** stores workflows and runs and decides what runs next.
 **Workers** run your Python code. They connect *out* to the control plane and ask it for work.
@@ -211,12 +187,12 @@ The workflow body is **replayed**. Each time something happens (a task finishes,
 fires, an event arrives), a worker runs `run()` from the top against the recorded history
 
 No worker holds a run's state in memory, so any worker can pick up any step and losing a
-worker loses nothing. The one rule: **`run()` must be deterministic**. Do I/O in tasks and
-use `self.now()` / `self.sleep()` instead of the clock. If the code and the history disagree,
-Flyke pauses the run with a `NonDeterminismError` instead of failing it, so you can fix the
-code and `flyke resume`.
+worker loses nothing. The one rule: **run() must be deterministic**. Do I/O in tasks and
+use **self.now()** / **self.sleep()** instead of the clock. If the code and the history disagree,
+Flyke pauses the run with a **NonDeterminismError** instead of failing it, so you can fix the
+code and **flyke resume**.
 
-## ✨ Features
+## Features
 
 ### Delivery guarantees
 
@@ -296,7 +272,7 @@ next run is due instead of polling, so idle schedules cost nothing.
 ### The dashboard
 
 `flyke server --dev` starts a long-lived local control plane and worker and serves the
-dashboard at **http://127.0.0.1:8742**. `flyke run` attaches to it automatically and prints
+dashboard at **http://127.0.0.1:8742**. **flyke run** attaches to it automatically and prints
 each run's URL.
 
 - **Diagrams** of each workflow, generated from `run()`: parallel `gather` branches,
@@ -320,12 +296,17 @@ each run's URL.
 ## 🏭 Production shape
 
 ```bash
+export FLYKE_DATABASE_URL="postgres://flyke:…@db:5432/flyke?sslmode=require"   # empty = SQLite
 flyke server --data-dir /var/lib/flyke --admin-token "$TOKEN"        # control plane
 flyke pools create builders --profile heavy=cpu:4,memory:8Gi
 flyke pools token builders --ttl 1h                                   # prints the join command
 flyke worker join --url https://flyke.example.com --token flyke_jt_…  # on each worker host
 flyke deploy examples/deploy.py:DeployService                          # upload code, enable triggers
 ```
+
+SQLite is built in and needs no setup; use PostgreSQL in production. The data directory
+still holds uploaded code bundles and the secrets key, so keep it on a persistent volume.
+See **[docs/database.md](docs/database.md)**.
 
 Day-to-day operations:
 
@@ -349,7 +330,7 @@ flyke task resolve <run> <ref> --outcome=…
 
 The server and the workers share nothing but `api/`. Any process that speaks
 `flyke.worker.v1` is a worker: unary Connect RPCs over HTTP/1.1+JSON, or gRPC. The agent
-built into `flyke` (`cli/internal/worker`) is one implementation of it, with no special
+built into **flyke** (`cli/internal/worker`) is one implementation of it, with no special
 access to the control plane; you can write workers for other languages or platforms
 without touching the server. See **[docs/protocol.md](docs/protocol.md#writing-your-own-worker)**.
 
@@ -358,9 +339,10 @@ without touching the server. See **[docs/protocol.md](docs/protocol.md#writing-y
 | Guide | Read it to… |
 |---|---|
 | [Getting started](docs/getting-started.md) | install Flyke, write a workflow, add a remote worker (15 min) |
-| [The CLI](docs/cli.md) | learn every command, how local mode works, what `flyke run` does |
+| [The CLI](docs/cli.md) | learn every command, how local mode works, what **flyke run** does |
 | [The worker](docs/worker.md) | understand how your code is run, cancelled and drained, and why |
 | [The protocol](docs/protocol.md) | see how workers and the control plane talk, or write your own worker (another language, another platform) |
+| [The database](docs/database.md) | choose between SQLite and PostgreSQL, run Flyke on PostgreSQL in production |
 | [Developing Flyke](docs/development.md) | hack on Flyke, with Docker Compose or without |
 
 ## 🛠 Development
@@ -369,6 +351,7 @@ Full guide: **[docs/development.md](docs/development.md)**.
 
 ```bash
 make test        # go vet + go test -race (all Go modules), pytest, UI typecheck
+make test-postgres  # the control plane's Go tests on PostgreSQL (starts one in Docker)
 make fmt         # ruff lint + format (the same hooks run on every commit)
 make ui-dev      # dashboard with hot reload on :5173 (run `flyke server --dev` alongside)
 make gen         # regenerate protocol code after editing api/proto
@@ -393,7 +376,8 @@ path the worker can't see:
 FLYKE_SERVER=http://127.0.0.1:8742 flyke run examples/hello.py:Hello --bundle -f
 ```
 
-`docker compose down -v` also wipes the server's data volume.
+`docker compose down -v` also wipes the server's data volume. To run the stack on
+PostgreSQL, add `-f docker-compose.yml -f docker-compose.postgres.yml` to `docker compose`.
 
 </details>
 

@@ -2,8 +2,12 @@
 GO_MODULES := api flyke cli
 UI_DEPS    := ui/node_modules/.package-lock.json
 GOBIN      := $(shell go env GOPATH)/bin
+# Local PostgreSQL for development and tests (`make postgres`).
+PG_IMAGE   := postgres:17-alpine
+PG_PORT    ?= 55432
+PG_URL     := postgres://flyke:flyke@127.0.0.1:$(PG_PORT)/flyke?sslmode=disable
 
-.PHONY: all build ui ui-dev gen fmt test test-go test-py test-ui lint dev demo wheels clean
+.PHONY: all build ui ui-dev gen fmt test test-go test-py test-ui test-postgres postgres postgres-stop lint dev demo wheels clean
 
 all: build
 
@@ -50,6 +54,23 @@ test-py:
 
 test-ui: $(UI_DEPS)
 	cd ui && npm run typecheck
+
+## test-postgres: run the control plane's Go tests on PostgreSQL (starts `make postgres`)
+test-postgres: postgres
+	cd flyke && FLYKE_TEST_POSTGRES_URL='$(PG_URL)' go test -race -count=1 ./...
+
+## postgres: start a local PostgreSQL in Docker (container and volume flyke-postgres) and print its URL
+postgres:
+	@docker start flyke-postgres >/dev/null 2>&1 || docker run -d --name flyke-postgres \
+		-e POSTGRES_USER=flyke -e POSTGRES_PASSWORD=flyke -e POSTGRES_DB=flyke \
+		-p $(PG_PORT):5432 -v flyke-postgres:/var/lib/postgresql/data $(PG_IMAGE) >/dev/null
+	@until docker exec flyke-postgres pg_isready -h 127.0.0.1 -U flyke -d flyke >/dev/null 2>&1; do sleep 1; done
+	@echo "PostgreSQL is ready. Use it with:"
+	@echo "  export FLYKE_DATABASE_URL='$(PG_URL)'"
+
+## postgres-stop: stop the local PostgreSQL (data is kept in the flyke-postgres volume)
+postgres-stop:
+	docker stop flyke-postgres
 
 lint:
 	cd api && PATH="$(GOBIN):$$PATH" buf lint && buf breaking --against '.git#subdir=api' || true

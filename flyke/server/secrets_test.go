@@ -180,9 +180,9 @@ func TestTaskReadsSecretsOverTheWorkerProtocol(t *testing.T) {
 }
 
 func TestSensitiveSecretsAreEncryptedAtRest(t *testing.T) {
-	dir := t.TempDir()
+	dir, dbu := t.TempDir(), dbURL(t)
 	open := func() *server.Server {
-		srv, err := server.New(server.Config{Addr: "127.0.0.1:0", DataDir: dir, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		srv, err := server.New(server.Config{DatabaseURL: dbu, Addr: "127.0.0.1:0", DataDir: dir, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,6 +208,9 @@ func TestSensitiveSecretsAreEncryptedAtRest(t *testing.T) {
 	}
 	// busy_timeout: under load SQLite may still be finishing the WAL of the closed server.
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "flyke.db")+"?_pragma=busy_timeout(5000)")
+	if dbu != "" {
+		db, err = sql.Open("pgx", dbu)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
